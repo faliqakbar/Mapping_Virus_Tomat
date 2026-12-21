@@ -174,3 +174,9 @@ main.whole .whole-btn{position:fixed;z-index:9;top:calc(6px + env(safe-area-inse
 main.whole .quick{top:calc(6px + env(safe-area-inset-top,0px))}
 /* Tegak: bilah atas sendiri agar tombol tidak menutupi tanaman; mendatar: tombol di sisi kosong peta */
 @media(min-height:501px){main.whole{padding-top:calc(60px + env(safe-area-inset-top,0px))}main.whole .map{border-top:1px solid var(--line)}main.whole .quick,main.whole .whole-btn{box-shadow:none}}
+
+/* Form: daftar penyakit langsung */
+.opts.three{grid-template-columns:repeat(3,1fr)}.three .opt{justify-content:center;min-height:48px}.three .opt:last-child{grid-column:auto}
+.foot p{flex-basis:100%}
+#result{font-size:15px;text-align:center}
+#result i{display:inline-grid;place-items:center;width:20px;height:20px;margin:0 6px 0 3px;border:1px solid #9fb3a7;border-radius:5px;font:700 12px/1 system-ui}

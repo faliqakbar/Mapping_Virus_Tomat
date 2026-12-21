@@ -183,27 +183,32 @@ function panel(i){
  if(old?.carried)sheet(head+'<p>Posisi ini sudah '+labels[old.s].toLowerCase()+' pada sesi sebelumnya.</p><div class="foot">'+btn('Tutup','dlg.close()')+'</div>')
  else{
  sheet(`${head}<small>Pemeriksaan lalu: <b>${describe(a)}</b></small>
- <fieldset><legend>Status sekarang</legend><div class="opts">${[1,2,3,4,0].map(k=>`<label class="opt"><input type="radio" name="status" value="${k}" ${(old?.s||0)===k?'checked':''}><i class="s${k}">${marks[k]}</i>${labels[k]}</label>`).join('')}</div></fieldset>
- <div id="reason" class="grid"><label>Tanggal eradikasi<input type="date" name="removed" max="${s.date}" value="${old?.removed||s.date}"></label><label>Alasan<input name="reason" value="${esc(old?.reason)}"></label></div>
- <fieldset id="symptoms"><legend>Gejala / dugaan (boleh lebih dari satu)</legend><div class="opts">${diseases.map((d,k)=>`<label class="opt many"><input type="checkbox" value="${k}" ${old?.d.includes(k)?'checked':''}><i></i>${d}</label>`).join('')}</div></fieldset>
+ <fieldset id="symptoms"><legend>Centang penyakit yang terlihat</legend><div class="opts">${diseases.map((d,k)=>`<label class="opt many"><input type="checkbox" value="${k}" ${old?.d.includes(k)?'checked':''}><i></i>${d}</label>`).join('')}</div></fieldset>
  <label>Catatan<textarea name="note" rows="2">${esc(old?.note)}</textarea></label>
- <div class="foot"><p class="err" role="alert" style="flex-basis:100%" hidden></p><button class="${next?'':'primary'}">${old?'Ubah catatan':'Simpan'}</button>${next?'<button class="primary" name="next">Simpan & lanjut ›</button>':''}</div>`)
+ <fieldset><legend>Kondisi tanaman</legend><div class="opts three">${[[0,'Ada'],[3,'Eradikasi'],[4,'Kosong']].map(([k,l])=>`<label class="opt"><input type="radio" name="kind" value="${k}" ${(old?.s>=3?old.s:0)===k?'checked':''}>${l}</label>`).join('')}</div></fieldset>
+ <div id="reason" class="grid"><label>Tanggal eradikasi<input type="date" name="removed" max="${s.date}" value="${old?.removed||s.date}"></label><label>Alasan<input name="reason" value="${esc(old?.reason)}"></label></div>
+ ${old?.s?'<button type="button" class="quiet" name="clear">Kembalikan ke belum diperiksa</button>':''}
+ <div class="foot"><p class="err" role="alert" hidden></p><p id="result" role="status"></p><button class="${next?'':'primary'}">${old?.s?'Simpan perubahan':'Simpan'}</button>${next?'<button class="primary" name="next">Simpan & lanjut ›</button>':''}</div>`)
  let form=$('dialog form'),f=form.elements,err=$('dialog .err')
- const fail=msg=>{err.textContent=msg;err.hidden=false}
+ const fail=(msg,field)=>{err.textContent=msg;err.hidden=false;field?.focus();field?.scrollIntoView({block:'center'})}
  form.noValidate=true
- form.onchange=()=>{
-  let v=+f.status.value
-  $('#reason').hidden=v!==3;$('#symptoms').hidden=![2,3].includes(v);err.hidden=true
+ // Tidak ada penyakit dicentang = tanpa gejala
+ const ticked=()=>Array.from(form.querySelectorAll(':checked[type=checkbox]'),el=>+el.value)
+ const status=()=>+f.kind.value||(ticked().length?2:1)
+ form.onchange=e=>{
+  let v=status(),n=ticked().length
+  $('#reason').hidden=v!==3;$('#symptoms').hidden=v===4;err.hidden=true
+  $('#result').innerHTML=`Dicatat sebagai <i class="s${v}">${marks[v]}</i><b>${labels[v]}${n&&v<4?' · '+n+' penyakit':''}</b>`
+  if(v===3&&e?.target.name==='kind')$('#reason').scrollIntoView({block:'center'})
  }
  form.onchange()
+ if(f.clear)f.clear.onclick=()=>save([p],{s:0,d:[],note:''})
  form.onsubmit=e=>{
   e.preventDefault()
-  let v=+f.status.value,d=[2,3].includes(v)?Array.from(form.querySelectorAll(':checked[type=checkbox]'),el=>+el.value):[],note=f.note.value.trim()
-  if(!v&&!old)return fail('Pilih status tanaman dulu.')
-  if(v===2&&!d.length)return fail('Pilih minimal satu gejala.')
-  if(d.includes(4)&&!note)return fail('Jelaskan gejala lainnya di catatan.')
-  if(v===3&&!f.reason.value.trim())return fail('Isi alasan eradikasi.')
-  if(v===3&&(!f.removed.value||f.removed.value>s.date))return fail('Tanggal eradikasi harus diisi, paling lambat '+shortDate(s.date)+'.')
+  let v=status(),d=v===4?[]:ticked(),note=f.note.value.trim()
+  if(d.includes(4)&&!note)return fail('Tulis penyakit lainnya di catatan.',f.note)
+  if(v===3&&!f.reason.value.trim())return fail('Isi alasan eradikasi.',f.reason)
+  if(v===3&&(!f.removed.value||f.removed.value>s.date))return fail('Tanggal eradikasi harus diisi, paling lambat '+shortDate(s.date)+'.',f.removed)
   if(save([p],{s:v,d,note,reason:v===3?f.reason.value.trim():'',removed:v===3?f.removed.value:''})&&e.submitter?.name==='next'){
    let n=Math.floor((geo().plants[i+1].j-1)/10)
    if(n!==seg)openRow(row,n)
