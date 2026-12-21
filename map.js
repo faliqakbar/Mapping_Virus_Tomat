@@ -9,6 +9,8 @@ function mountMap(g,source,mode,c=configs[gh]){
  observer?.disconnect()
  const el=$('#app canvas'),ctx=el.getContext('2d'),manual=mode==='manual'
  let W,H,fit,z=1,x=0,y=0,scale,sx,sy,frame,ratio=Math.min(3,devicePixelRatio)
+ // Tanaman bisa diketuk mulai zoom 4x, atau lebih awal bila selnya sudah besar
+ const ready=()=>z>=3.95||scale*g.cell>=44
  function limit(v,size,total){return size>=total?(size-total)/2:Math.min(0,Math.max(size-total,v))}
  function draw(){
   frame=null
@@ -55,10 +57,10 @@ function mountMap(g,source,mode,c=configs[gh]){
     let o=s?.obs[p.id],k=o?.s||0
     if(mode==='report'&&filter>=0&&k===2&&!o.d.includes(filter))k=0
     rect(u+pad1,v+pad1,w-2*pad1,h-2*pad1,colors[k])
-    if(manual&&w>=26){
+    if(manual&&(w>=26||ready())){
      let ink=k>0&&k<4?'white':'#163d32'
      if(w>=40)title([r.id+'·'+pad(p.j,3),pad(p.j,3)],u+w/2,v+h*.3,Math.min(13,w*.2),w-3,ink)
-     title(p.slot+' '+marks[k],u+w/2,v+h*(w>=40?.76:.65),Math.min(26,w*.4),w,ink)
+     title([p.slot+' '+marks[k],p.slot],u+w/2,v+h*(w>=40?.76:w>=26?.65:.76),w>=26?Math.min(26,w*.4):Math.max(10,w*.55),w-1,ink)
     }
     if(selected===p){ctx.strokeStyle='#1665db';ctx.lineWidth=3;ctx.strokeRect(u,v,w,h)}
    }
@@ -67,7 +69,7 @@ function mountMap(g,source,mode,c=configs[gh]){
    $('#scale').textContent=z.toFixed(1)+'×'
    let near=g.rows.reduce((a,r)=>Math.abs(X(r.x+r.w/2)-W/2)<Math.abs(X(a.x+a.w/2)-W/2)?r:a)
    let j=Math.max(1,Math.min(near.n,Math.floor((base-(H/2-y)/sy-near.offset)/near.pitch)+1))
-   $('#hint').textContent=scale*d<44?'Perbesar peta untuk memilih tanaman':'Sekitar '+near.id+' · '+pad(near.reverse?near.n+1-j:j,3)+' — ketuk A atau B'
+   $('#hint').textContent=!ready()?'Perbesar peta untuk memilih tanaman':'Sekitar '+near.id+' · '+pad(near.reverse?near.n+1-j:j,3)+' — ketuk A atau B'
   }
  }
  function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
@@ -114,9 +116,14 @@ function mountMap(g,source,mode,c=configs[gh]){
   let [u,v]=point(e)
   if(moved||Math.hypot(start[0]-u,start[1]-v)>5){draw();log('geser/zoom',z);return}
   draw()
-  if(scale*g.cell<44)return toast('Perbesar peta untuk memilih tanaman')
+  if(!ready())return toast('Perbesar peta sampai 4× untuk memilih tanaman')
   let X=(u-x)/scale,Y=g.base-(v-y)/scale
-  let i=g.plants.findIndex(p=>X>=p.x&&X<p.x+g.cell&&Y>=p.y&&Y<p.y+g.cell)
+  // Ambil tanaman terdekat dari jari; celah antarpolybag tetap terhitung, lorong tidak
+  let i=-1,best=4
+  g.plants.forEach((p,n)=>{
+   let off=Math.hypot(Math.max(p.x-X,0,X-p.x-g.cell),Math.max(p.y-Y,0,Y-p.y-g.cell))
+   if(off<best){best=off;i=n}
+  })
   if(i>=0)tapPlant(i)
  }
 }
