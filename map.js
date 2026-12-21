@@ -1,0 +1,122 @@
+const legend=()=>'<div class="legend">'+labels.map((l,i)=>'<span><i class="s'+i+'">'+marks[i]+'</i>'+l+'</span>').join('')+'</div>'
+function mapHTML(manual){
+ return '<div class="map'+(page===2?' tall':'')+'"><canvas class="'+(manual?'manual':'')+'"></canvas></div>'+
+ (manual?'<div class="line zoom"><div><b id="scale"></b><small id="hint"></small></div><button class="icon" aria-label="Tampilkan seluruh peta" onclick="zoomBy(0)">⤢</button><button class="icon" aria-label="Perkecil" onclick="zoomBy(.5)">−</button><button class="icon primary" aria-label="Perbesar" onclick="zoomBy(2)">+</button></div>':'')+
+ legend()+(manual?'':'<small>A kiri · B kanan menghadap belakang. Denah relatif, tidak berskala.</small>')
+}
+let drawMap,zoomBy,observer
+function mountMap(g,source,mode,c=configs[gh]){
+ observer?.disconnect()
+ const el=$('#app canvas'),ctx=el.getContext('2d'),manual=mode==='manual'
+ let W,H,fit,z=1,x=0,y=0,scale,sx,sy,frame,ratio=Math.min(3,devicePixelRatio)
+ function limit(v,size,total){return size>=total?(size-total)/2:Math.min(0,Math.max(size-total,v))}
+ function draw(){
+  frame=null
+  if(!el.isConnected)return
+  const d=g.cell,base=g.base,extra=g.rows.some(r=>r.reverse)?11:0
+  if(manual){
+   scale=sx=sy=fit*z;x=limit(x,W,g.width*sx);y=limit(y,H,g.height*sy)
+  }else{
+   // Ikhtisar direntangkan mengisi lebar layar agar baris mudah diketuk
+   const top=44,room=H-top-38-extra
+   sx=W/g.width;sy=room/g.h;sx=Math.min(sx,sy*4);sy=Math.min(sy,sx*4)
+   x=(W-g.width*sx)/2;y=top-(base-g.h)*sy+(room-g.h*sy)/2
+  }
+  const X=v=>x+v*sx,Y=v=>y+v*sy,by=Y(base),ty=Y(base-g.h)
+  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,W,H)
+  function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h)}
+  // Label berukuran piksel layar; pilih versi terpanjang yang muat
+  function title(list,u,v,size,max=W,color='#25493d'){
+   ctx.fillStyle=color;ctx.font='bold '+size+'px Arial';ctx.textAlign='center'
+   let txt=[].concat(list).find(s=>ctx.measureText(s).width<=max)
+   if(txt)ctx.fillText(txt,u,v)
+  }
+  const counts=(g.rows[0].w+c.space)*sx>=17,low=((g.rows[0].w+c.space)*sx>=13?17:5)+extra
+  title('SISI BELAKANG GH',X(g.width/2),ty-(counts?28:15),11)
+  const door=X(g.width*c.door/100)
+  rect(door-14,by+low,28,3,'#17684a')
+  title('PINTU UTAMA',Math.max(X(0)+42,Math.min(X(g.width)-42,door)),by+low+14,11)
+  for(let b of g.beds){
+   rect(X(b.x-2),Y(base-b.length),(b.width+4)*sx,b.length*sy,'#c4d5ca')
+   title([b.bed,'B'+ +b.bed.slice(4)],X(b.x+b.width/2),ty-(counts?15:3),11,(b.width+c.gap)*sx-3)
+   if(b!==g.beds.at(-1)&&c.gap*sx>=12){
+    ctx.save();ctx.translate(X(b.x+b.width+c.gap/2),Y(base-g.h/2));ctx.rotate(-Math.PI/2);title('LORONG',0,3,9);ctx.restore()
+   }
+  }
+  let s=manual?current():source,pad1=Math.min(.6,d*sx*.04)
+  for(let r of g.rows){
+   let mid=X(r.x+r.w/2),max=(r.w+c.space)*sx
+   title([r.id,r.id.replace(/^R/,'')],mid,by+12,11,max)
+   title(r.reverse?'001':pad(r.n,3),mid,Y(base-r.len)-3,10,max)
+   if(r.reverse)title(pad(r.n,3),mid,by+23,10,max)
+   for(let p of r.items){
+    let u=X(p.x),v=Y(base-p.y-d),w=d*sx,h=d*sy
+    if(u>W||u+w<0||v>H||v+h<0)continue
+    let o=s?.obs[p.id],k=o?.s||0
+    if(mode==='report'&&filter>=0&&k===2&&!o.d.includes(filter))k=0
+    rect(u+pad1,v+pad1,w-2*pad1,h-2*pad1,colors[k])
+    if(manual&&w>=26){
+     let ink=k>0&&k<4?'white':'#163d32'
+     if(w>=40)title([r.id+'·'+pad(p.j,3),pad(p.j,3)],u+w/2,v+h*.3,Math.min(13,w*.2),w-3,ink)
+     title(p.slot+' '+marks[k],u+w/2,v+h*(w>=40?.76:.65),Math.min(26,w*.4),w,ink)
+    }
+    if(selected===p){ctx.strokeStyle='#1665db';ctx.lineWidth=3;ctx.strokeRect(u,v,w,h)}
+   }
+  }
+  if(manual){
+   $('#scale').textContent=z.toFixed(1)+'×'
+   let near=g.rows.reduce((a,r)=>Math.abs(X(r.x+r.w/2)-W/2)<Math.abs(X(a.x+a.w/2)-W/2)?r:a)
+   let j=Math.max(1,Math.min(near.n,Math.floor((base-(H/2-y)/sy-near.offset)/near.pitch)+1))
+   $('#hint').textContent=scale*d<44?'Perbesar peta untuk memilih tanaman':'Sekitar '+near.id+' · '+pad(near.reverse?near.n+1-j:j,3)+' — ketuk A atau B'
+  }
+ }
+ function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
+ function size(){
+  W=el.clientWidth;H=el.clientHeight;el.width=W*ratio;el.height=H*ratio
+  fit=Math.min(W/g.width,H/g.height);draw()
+ }
+ drawMap=draw;size();observer=new ResizeObserver(size);observer.observe(el)
+ const point=e=>{let b=el.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
+ if(mode==='guided')el.onclick=e=>{
+  let u=(point(e)[0]-x)/sx,off=g.rows.map(r=>Math.abs(u-r.x-r.w/2)),best=Math.min(...off)
+  if(best<=(g.cell*c.slots+c.gap)/2)openRow(off.indexOf(best))
+ }
+ if(!manual)return
+ function zoom(k,u=W/2,v=H/2){
+  let n=Math.max(1,Math.min(Math.max(24,8/fit),z*k))
+  x=u-(u-x)*n/z;y=v-(v-y)*n/z;z=n;schedule()
+ }
+ zoomBy=k=>{zoom(k);log('zoom',z)}
+ el.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.002),...point(e))}
+ let points=new Map(),start,moved
+ function center(){
+  let [a,b=a]=points.values()
+  return [(a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(a[0]-b[0],a[1]-b[1])]
+ }
+ el.onpointerdown=e=>{
+  if(e.button!==0)return
+  el.setPointerCapture(e.pointerId);points.set(e.pointerId,point(e))
+  moved=points.size>1;start=point(e)
+ }
+ el.onpointermove=e=>{
+  if(!points.has(e.pointerId))return
+  let [a,b,d]=center()
+  points.set(e.pointerId,point(e))
+  let [u,v,l]=center()
+  if(Math.hypot(start[0]-u,start[1]-v)>5)moved=true
+  if(!moved)return
+  if(d&&l)zoom(l/d,a,b)
+  x+=u-a;y+=v-b;schedule()
+ }
+ el.onpointercancel=el.onlostpointercapture=e=>{if(points.delete(e.pointerId))moved=true}
+ el.onpointerup=e=>{
+  if(!points.delete(e.pointerId)||points.size)return
+  let [u,v]=point(e)
+  if(moved||Math.hypot(start[0]-u,start[1]-v)>5){draw();log('geser/zoom',z);return}
+  draw()
+  if(scale*g.cell<44)return toast('Perbesar peta untuk memilih tanaman')
+  let X=(u-x)/scale,Y=g.base-(v-y)/scale
+  let i=g.plants.findIndex(p=>X>=p.x&&X<p.x+g.cell&&Y>=p.y&&Y<p.y+g.cell)
+  if(i>=0)tapPlant(i)
+ }
+}
