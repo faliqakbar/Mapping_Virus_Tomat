@@ -70,7 +70,7 @@ function mini(t){
  return `<div class="line"><span><b>${t.done}/${t.target}</b> diperiksa · <span class="${t.count[2]?'hot':''}">${t.count[2]} bergejala</span></span><strong>${pct(t.done,t.target)}</strong></div><progress aria-label="Progres pemeriksaan" max="${t.target||1}" value="${t.done}"></progress>`
 }
 const tile=(n,l,cls='')=>`<div class="${cls}"><b>${n}</b><small>${l}</small></div>`
-const quickSwitch=()=>`<label class="quick"><span>⚡ <b>Catat cepat</b> · ketuk = tanpa gejala</span><input type="checkbox" role="switch" ${quick?'checked':''} onchange="setQuick(this.checked)"></label>`
+const quickSwitch=()=>`<label class="quick"><span>⚡ <b>Catat cepat</b><span class="more"> · ketuk = tanpa gejala</span></span><input type="checkbox" role="switch" ${quick?'checked':''} onchange="setQuick(this.checked)"></label>`
 function setQuick(on){quick=on;log('catat cepat',on);toast(on?'Ketuk tanaman abu-abu untuk mencatat tanpa gejala':'Catat cepat dimatikan')}
 function tapPlant(i){
  let p=geo().plants[i]
@@ -94,6 +94,7 @@ function home(){
 function render(){
  $('nav').innerHTML=['GH','Scouting','Laporan','Layout'].map((n,i)=>btn(`<span><svg viewBox="0 0 24 24" aria-hidden="true">${icons[i]}</svg></span>${n}`,'go('+i+')',page===i?'active':'')).join('')
  app.className=page===1&&gh===1?'full':''
+ if(full&&!app.className)setFull(false)
  if(!page){app.innerHTML=home();return}
  if(page===3){builder();return}
  let s=page===1?current():db[gh][week],g=geo()
@@ -107,6 +108,7 @@ function render(){
  let t=stats(s,null,r.items),full=t.done===t.target
  return btn(`<div class="line"><b>${r.id}</b><small>${full?'✓ Selesai':r.n+' polybag'}</small></div><progress aria-hidden="true" max="${t.target||1}" value="${t.done}"></progress><small>${t.done}/${t.target}${t.cases?' · <span class="hot">'+t.cases+' gejala</span>':''}</small>`,'openRow('+i+')','row'+(full?' full':''))
  }).join('')+'</div>').join(''))
+ if(gh)setFull(full)
  mountMap(g,s,gh===1?'manual':'guided')
 }
 function sheet(html){dlg.onclose=null;dlg.innerHTML='<form onsubmit="event.preventDefault()">'+html+'</form>';if(!dlg.open)dlg.showModal();dlg.scrollTop=0}

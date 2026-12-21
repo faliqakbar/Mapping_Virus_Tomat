@@ -1,10 +1,19 @@
 const legend=()=>'<div class="legend">'+labels.map((l,i)=>'<span><i class="s'+i+'">'+marks[i]+'</i>'+l+'</span>').join('')+'</div>'
 function mapHTML(manual){
- return '<div class="map'+(page===2?' tall':'')+'"><canvas class="'+(manual?'manual':'')+'"></canvas></div>'+
+ return '<div class="map'+(page===2?' tall':'')+'"><canvas class="'+(manual?'manual':'')+'"></canvas>'+(manual?'<button class="icon whole-btn" onclick="setFull(!full)"></button>':'')+'</div>'+
  (manual?'<div class="line zoom"><div><b id="scale"></b><small id="hint"></small></div><button class="icon" aria-label="Tampilkan seluruh peta" onclick="zoomBy(0)">⤢</button><button class="icon" aria-label="Perkecil" onclick="zoomBy(.5)">−</button><button class="icon primary" aria-label="Perbesar" onclick="zoomBy(2)">+</button></div>':'')+
  legend()+(manual?'':'<small>A kiri · B kanan menghadap belakang. Denah relatif, tidak berskala.</small>')
 }
-let drawMap,zoomBy,observer
+let drawMap,zoomBy,observer,full=false
+// Peta SIM-02 memenuhi layar; bilah browser ikut disembunyikan bila didukung (iPhone tidak)
+function setFull(on){
+ full=on;app.classList.toggle('whole',on);document.documentElement.classList.toggle('locked',on)
+ let b=$('.whole-btn')
+ if(b){b.textContent=on?'✕':'⛶';b.setAttribute('aria-label',on?'Keluar dari layar penuh':'Peta layar penuh')}
+ if(on&&!document.fullscreenElement)document.documentElement.requestFullscreen?.()?.catch(()=>{})
+ else if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+}
+document.addEventListener('fullscreenchange',()=>{if(full&&!document.fullscreenElement)setFull(false)})
 function mountMap(g,source,mode,c=configs[gh]){
  observer?.disconnect()
  const el=$('#app canvas'),ctx=el.getContext('2d'),manual=mode==='manual'
@@ -74,8 +83,12 @@ function mountMap(g,source,mode,c=configs[gh]){
  }
  function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
  function size(){
+  // Pertahankan titik tengah saat ukuran peta berubah
+  let cx=scale&&(W/2-x)/scale,cy=scale&&(H/2-y)/scale
   W=el.clientWidth;H=el.clientHeight;el.width=W*ratio;el.height=H*ratio
-  fit=Math.min(W/g.width,H/g.height);draw()
+  fit=Math.min(W/g.width,H/g.height)
+  if(manual&&scale){x=W/2-cx*fit*z;y=H/2-cy*fit*z}
+  draw()
  }
  drawMap=draw;size();observer=new ResizeObserver(size);observer.observe(el)
  const point=e=>{let b=el.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
