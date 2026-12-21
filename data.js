@@ -1,4 +1,5 @@
-const diseases=['Suspek virus','Suspek Botrytis','Suspek powdery mildew','Gejala layu','Lainnya']
+// Catatan menyimpan nomor urut penyakit: jangan hapus atau ubah urutan, cukup nonaktifkan
+let diseases=[['Suspek virus','#da4445'],['Suspek Botrytis','#ef8a17'],['Suspek powdery mildew','#7b4fd0'],['Gejala layu','#2a7fd4'],['Lainnya','#f2c500']].map(([name,color],i)=>({name,color,active:true,note:i===4}))
 const labels=['Belum diperiksa','Tanpa gejala','Bergejala','Eradikasi','Kosong']
 const colors=['#d7dfdd','#219465','#da4445','#48555c','#ffffff']
 const methods=['Guided Row Scouting','Manual Zoom Mapping']

@@ -1,4 +1,4 @@
-const legend=()=>'<div class="legend">'+labels.map((l,i)=>'<span><i class="s'+i+'">'+marks[i]+'</i>'+l+'</span>').join('')+'</div>'
+const legend=()=>'<div class="legend">'+diseases.map((d,i)=>d.active||used(i)?'<span><i style="'+paint([i])+'"></i>'+esc(d.name)+'</span>':'').join('')+labels.map((l,i)=>i===2?'':'<span><i class="s'+i+'">'+marks[i]+'</i>'+l+'</span>').join('')+'</div>'
 function mapHTML(manual){
  return '<div class="map'+(page===2?' tall':'')+'"><canvas class="'+(manual?'manual':'')+'"></canvas>'+(manual?'<button class="icon whole-btn" onclick="setFull(!full)"></button>':'')+'</div>'+
  (manual?'<div class="line zoom"><div><b id="scale"></b><small id="hint"></small></div><button class="icon" aria-label="Tampilkan seluruh peta" onclick="zoomBy(0)">⤢</button><button class="icon" aria-label="Perkecil" onclick="zoomBy(.5)">−</button><button class="icon primary" aria-label="Perbesar" onclick="zoomBy(2)">+</button></div>':'')+
@@ -37,9 +37,10 @@ function mountMap(g,source,mode,c=configs[gh]){
   ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,W,H)
   function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h)}
   // Label berukuran piksel layar; pilih versi terpanjang yang muat
-  function title(list,u,v,size,max=W,color='#25493d'){
+  function title(list,u,v,size,max=W,color='#25493d',edge=false){
    ctx.fillStyle=color;ctx.font='bold '+size+'px Arial';ctx.textAlign='center'
    let txt=[].concat(list).find(s=>ctx.measureText(s).width<=max)
+   if(txt&&edge){ctx.strokeStyle='#000a';ctx.lineWidth=Math.max(2,size*.16);ctx.lineJoin='round';ctx.strokeText(txt,u,v)}
    if(txt)ctx.fillText(txt,u,v)
   }
   const counts=(g.rows[0].w+c.space)*sx>=17,low=((g.rows[0].w+c.space)*sx>=13?17:5)+extra
@@ -65,13 +66,15 @@ function mountMap(g,source,mode,c=configs[gh]){
     if(u>W||u+w<0||v>H||v+h<0)continue
     let o=s?.obs[p.id],k=o?.s||0
     if(mode==='report'&&filter>=0&&k===2&&!o.d.includes(filter))k=0
-    rect(u+pad1,v+pad1,w-2*pad1,h-2*pad1,colors[k])
+    let tints=k===2?(mode==='report'&&filter>=0?[filter]:o.d).map(i=>diseases[i].color):[]
+    if(!tints.length)tints=[colors[k]]
+    tints.forEach((c,i)=>rect(u+pad1+i*(w-2*pad1)/tints.length,v+pad1,(w-2*pad1)/tints.length,h-2*pad1,c))
     if(manual&&(w>=26||ready())){
      let ink=k>0&&k<4?'white':'#163d32'
-     if(w>=40)title([r.id+'·'+pad(p.j,3),pad(p.j,3)],u+w/2,v+h*.3,Math.min(13,w*.2),w-3,ink)
-     title([p.slot+' '+marks[k],p.slot],u+w/2,v+h*(w>=40?.76:w>=26?.65:.76),w>=26?Math.min(26,w*.4):Math.max(10,w*.55),w-1,ink)
+     if(w>=40)title([r.id+'·'+pad(p.j,3),pad(p.j,3)],u+w/2,v+h*.3,Math.min(13,w*.2),w-3,ink,k===2)
+     title([p.slot+' '+marks[k],p.slot],u+w/2,v+h*(w>=40?.76:w>=26?.65:.76),w>=26?Math.min(26,w*.4):Math.max(10,w*.55),w-1,ink,k===2)
     }
-    if(selected===p){ctx.strokeStyle='#1665db';ctx.lineWidth=3;ctx.strokeRect(u,v,w,h)}
+    if(selected===p){ctx.lineWidth=6;ctx.strokeStyle='white';ctx.strokeRect(u,v,w,h);ctx.lineWidth=3;ctx.strokeStyle='#1665db';ctx.strokeRect(u,v,w,h)}
    }
   }
   if(manual){

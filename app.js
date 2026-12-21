@@ -18,6 +18,13 @@ function write(k,v){
 let configs=[master(0),master(1)],maps=configs.map(geometry),db=maps.map((g,i)=>read('petak'+i,seed(g)))
 let gh=0,page=0,row=-1,seg=0,week=1,filter=-1,selected=null,quick=false
 const current=()=>db[gh].at(-1),geo=()=>maps[gh]
+diseases=read('petakDiseases',diseases)
+const used=i=>db.some(list=>list.some(s=>Object.values(s.obs).some(o=>o.d.includes(i))))
+// Latar tombol dan kotak warna: satu warna, atau bergaris bila beberapa penyakit
+function paint(d){
+ let c=d.map(i=>esc(diseases[i].color)),w=100/c.length
+ return 'background:'+(c.length===1?c[0]:'linear-gradient(90deg,'+c.map((v,i)=>v+' '+i*w+'% '+(i+1)*w+'%').join(',')+')')
+}
 let logs=read('petakLog',[])
 function log(event,value=''){
  logs.push({time:stamp(),gh:configs[gh].id,event,value})
@@ -36,7 +43,7 @@ function csv(){
  let lines=[['sesi','tanggal','gh','siklus','bedengan','baris','polybag','tanaman','status','gejala','catatan','alasan_eradikasi','tanggal_eradikasi','terbawa_sesi_lalu','diperbarui']]
  for(let s of db[gh])for(let p of geo().plants){
   let o=s.obs[p.id]
-  lines.push([s.id,s.date,configs[gh].id,configs[gh].cycle,p.bed,p.row,p.j,p.slot,labels[o?.s||0],(o?.d||[]).map(i=>diseases[i]).join('; '),o?.note,o?.reason,o?.removed,o?.carried?'ya':'tidak',o?.updated])
+  lines.push([s.id,s.date,configs[gh].id,configs[gh].cycle,p.bed,p.row,p.j,p.slot,labels[o?.s||0],(o?.d||[]).map(i=>diseases[i].name).join('; '),o?.note,o?.reason,o?.removed,o?.carried?'ya':'tidak',o?.updated])
  }
  return lines.map(l=>l.map(cell).join(',')).join('\n')+'\n'
 }
@@ -92,7 +99,7 @@ function home(){
  }).join('')+'</div>'+btn('Unduh log pengujian (JSON)','downloadLog()','quiet')+'<small class="center">Data simulasi, tersimpan di browser ini saja.</small>'
 }const topbar=()=>`<div class="line"><div class="seg" role="group" aria-label="Pilih GH">${configs.map((c,i)=>`<button class="${gh===i?'active':''}" aria-pressed="${gh===i}" onclick="go(page,${i})">${c.name}</button>`).join('')}</div><button class="icon" aria-label="Kelola sesi" onclick="menu()">⋮</button></div>`
 function render(){
- $('nav').innerHTML=['GH','Scouting','Laporan','Layout'].map((n,i)=>btn(`<span><svg viewBox="0 0 24 24" aria-hidden="true">${icons[i]}</svg></span>${n}`,'go('+i+')',page===i?'active':'')).join('')
+ $('nav').innerHTML=['GH','Scouting','Laporan','Pengaturan'].map((n,i)=>btn(`<span><svg viewBox="0 0 24 24" aria-hidden="true">${icons[i]}</svg></span>${n}`,'go('+i+')',page===i?'active':'')).join('')
  app.className=page===1&&gh===1?'full':''
  if(full&&!app.className)setFull(false)
  if(!page){app.innerHTML=home();return}
@@ -144,8 +151,8 @@ function detail(){
  <div>${mini(stats(current(),null,r.items))}<small>${configs[gh].name} › ${r.bed} · 001 di pintu · A kiri, B kanan</small></div>
  ${quickSwitch()}
  <div class="grid bags">${group.filter(p=>p.slot==='A').map(p=>`<div class="bag" id="bag${p.j}"><b>${pad(p.j,3)}</b>${r.items.slice((p.j-1)*slots,p.j*slots).map(q=>{
- let s=current().obs[q.id]?.s||0
- return `<button class="s${s}" aria-label="Polybag ${p.j} tanaman ${q.slot}, ${labels[s]}" onclick="tapPlant(${geo().plants.indexOf(q)})">${q.slot} ${marks[s]}</button>`
+ let o=current().obs[q.id],s=o?.s||0
+ return `<button class="s${s}" ${s===2&&o.d.length?`style="${paint(o.d)}"`:''} aria-label="Polybag ${p.j} tanaman ${q.slot}, ${describe(o)}" onclick="tapPlant(${geo().plants.indexOf(q)})">${q.slot} ${marks[s]}</button>`
  }).join('')}</div>`).join('')}</div>${legend()}
  <section><b>Tandai sisanya tanpa gejala</b><div class="line fill">${btn('Segmen ini ('+part+')','bulk(false)','',!part)}${btn('Satu baris ('+all+')','bulk(true)','',!all)}</div></section>
  <div class="pager"><button aria-label="Segmen sebelumnya" onclick="openRow(row,seg-1)" ${seg?'':'disabled'}>‹</button><select aria-label="Segmen" onchange="openRow(row,+this.value)">${options(Array.from({length:n},(_,i)=>'Polybag '+pad(i*10+1,3)+'–'+pad(Math.min(r.n,i*10+10),3)),seg)}</select>${seg<n-1?'<button class="primary" aria-label="Segmen berikutnya" onclick="openRow(row,seg+1)">›</button>':geo().rows[row+1]?'<button class="primary next" aria-label="Baris berikutnya" onclick="openRow(row+1)">'+geo().rows[row+1].id+' ›</button>':'<button class="primary" aria-label="Kembali ke peta" onclick="go(1)">✓</button>'}</div>`
@@ -174,7 +181,7 @@ function bulk(all){
  if(!a.length)return toast('Tidak ada tanaman tersisa')
  ask('Tandai '+a.length+' tanaman?','Semua yang belum diperiksa di '+(all?'baris':'segmen')+' ini dicatat tanpa gejala. Catatan lain tidak berubah.','Ya, tandai',()=>save(a,{s:1,d:[],note:''}))
 }
-function describe(o){return labels[o?.s||0]+(o?.d.length?' · '+o.d.map(i=>diseases[i]).join(', '):'')}
+function describe(o){return labels[o?.s||0]+(o?.d.length?' · '+o.d.map(i=>esc(diseases[i].name)).join(', '):'')}
 function panel(i){
  let p=geo().plants[i],s=current(),old=s.obs[p.id],a=db[gh].at(-2)?.obs[p.id]
  selected=p;log('pilih',p.key);if(gh)drawMap()
@@ -183,7 +190,7 @@ function panel(i){
  if(old?.carried)sheet(head+'<p>Posisi ini sudah '+labels[old.s].toLowerCase()+' pada sesi sebelumnya.</p><div class="foot">'+btn('Tutup','dlg.close()')+'</div>')
  else{
  sheet(`${head}<small>Pemeriksaan lalu: <b>${describe(a)}</b></small>
- <fieldset id="symptoms"><legend>Centang penyakit yang terlihat</legend><div class="opts">${diseases.map((d,k)=>`<label class="opt many"><input type="checkbox" value="${k}" ${old?.d.includes(k)?'checked':''}><i></i>${d}</label>`).join('')}</div></fieldset>
+ <fieldset id="symptoms"><legend>Centang penyakit yang terlihat</legend><div class="opts">${diseases.map((d,k)=>d.active||old?.d.includes(k)?`<label class="opt many"><input type="checkbox" value="${k}" ${old?.d.includes(k)?'checked':''}><i style="${paint([k])}"></i><span>${esc(d.name)}</span></label>`:'').join('')}</div></fieldset>
  <label>Catatan<textarea name="note" rows="2">${esc(old?.note)}</textarea></label>
  <fieldset><legend>Kondisi tanaman</legend><div class="opts three">${[[0,'Ada'],[3,'Eradikasi'],[4,'Kosong']].map(([k,l])=>`<label class="opt"><input type="radio" name="kind" value="${k}" ${(old?.s>=3?old.s:0)===k?'checked':''}>${l}</label>`).join('')}</div></fieldset>
  <div id="reason" class="grid"><label>Tanggal eradikasi<input type="date" name="removed" max="${s.date}" value="${old?.removed||s.date}"></label><label>Alasan<input name="reason" value="${esc(old?.reason)}"></label></div>
@@ -206,7 +213,7 @@ function panel(i){
  form.onsubmit=e=>{
   e.preventDefault()
   let v=status(),d=v===4?[]:ticked(),note=f.note.value.trim()
-  if(d.includes(4)&&!note)return fail('Tulis penyakit lainnya di catatan.',f.note)
+  if(d.some(i=>diseases[i].note)&&!note)return fail('Tulis penyakit lainnya di catatan.',f.note)
   if(v===3&&!f.reason.value.trim())return fail('Isi alasan eradikasi.',f.reason)
   if(v===3&&(!f.removed.value||f.removed.value>s.date))return fail('Tanggal eradikasi harus diisi, paling lambat '+shortDate(s.date)+'.',f.removed)
   if(save([p],{s:v,d,note,reason:v===3?f.reason.value.trim():'',removed:v===3?f.removed.value:''})&&e.submitter?.name==='next'){
@@ -221,19 +228,20 @@ function panel(i){
 function report(s,g){
  let prev=db[gh][week-1],t=stats(s,prev,g.plants,filter),a=prev&&stats(prev,null,g.plants,filter)
  let cumulative=new Set(db[gh].slice(0,week+1).flatMap(v=>Object.keys(v.obs).filter(k=>v.obs[k].s===2)))
+ let shown=diseases.map((d,i)=>i).filter(i=>diseases[i].active||used(i))
  let diff=(x,y)=>y==null?'—':(x-y)+' ('+relative(x,y)+')'
  let table=(head,body)=>'<section><table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead>'+body.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table></section>'
  app.innerHTML+=`<label>Periode · ${week===db[gh].length-1?'berjalan':'riwayat terkunci'}<select onchange="week=+this.value;render()">${options(db[gh].map(sessionName),week)}</select></label>
- <label>Gejala<select onchange="filter=this.selectedIndex-1;render()">${options(['Semua gejala',...diseases],filter+1)}</select></label>
+ <label>Gejala<select onchange="filter=+this.value;render()"><option value="-1">Semua gejala</option>${shown.map(i=>`<option value="${i}" ${filter===i?'selected':''}>${esc(diseases[i].name)}</option>`).join('')}</select></label>
  <section class="dark"><div class="line"><div><div class="big">${t.cases}</div><small>tanaman bergejala</small></div><div style="text-align:right"><div class="big">${t.inc}</div><small>insidensi</small></div></div>
  ${a?`<small>Periode lalu ${a.cases} · ${a.inc}<br>Perubahan ${diff(t.cases,a.cases)} · ${a.exam&&t.exam?(100*(t.cases/t.exam-a.cases/a.exam)).toFixed(1)+' poin persentase':'N/A'}</small>
  <div class="tiles">${tile(t.fresh,'Kasus baru')+tile(t.continued,'Berlanjut')+tile(t.gone,'Tidak lagi teramati')+tile(t.first,'Temuan pertama')+tile(t.removed,'Eradikasi baru')+tile(cumulative.size,'Kumulatif, semua gejala')}</div>`:'<small>Periode pertama · kumulatif bergejala '+cumulative.size+'</small>'}</section>
  ${t.done<t.target||a&&a.done<a.target?'<p class="warn">⚠ Pemeriksaan belum lengkap. Hasil antarperiode belum setara.</p>':''}
  <h3>Peta</h3>`+mapHTML(false)+
  '<h3>Status tanaman</h3><section><div>'+progress(t)+'</div><div>'+[1,2,3,4,0].map(i=>`<div class="count"><span><i class="s${i}">${marks[i]}</i>${labels[i]}</span><b>${t.count[i]}</b></div>`).join('')+'</div><small>Posisi awal '+g.plants.length+' · Hidup '+(t.exam+t.count[0])+' · Hidup diperiksa '+t.exam+'</small></section>'+
- '<h3>Per gejala</h3>'+table(['Gejala','Lalu','Kini','Insidensi','Selisih'],diseases.map((d,i)=>{
+ '<h3>Per gejala</h3>'+table(['Gejala','Lalu','Kini','Insidensi','Selisih'],shown.map(i=>{
  let x=stats(s,prev,g.plants,i),y=prev&&stats(prev,null,g.plants,i)
- return [d,y?.cases??'—',x.cases,x.inc,diff(x.cases,y?.cases)]
+ return ['<i class="dot" style="'+paint([i])+'"></i>'+esc(diseases[i].name),y?.cases??'—',x.cases,x.inc,diff(x.cases,y?.cases)]
  }))+'<h3>Per baris</h3>'+table(['Baris','Diperiksa','Kasus','Insidensi'],g.rows.map(r=>{let x=stats(s,prev,r.items,filter);return [r.id,x.done+'/'+x.target,x.cases,x.inc]}))+
  '<small>Satu tanaman dapat memiliki beberapa gejala. Perubahan kategori memakai pasangan pengamatan hidup yang valid. Gejala yang hilang tidak membuktikan bebas patogen.</small>'
  app.innerHTML+=btn('Unduh CSV untuk RStudio','downloadCsv()','primary')
