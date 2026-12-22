@@ -36,7 +36,7 @@ function mountMap(g,source,mode,c=configs[gh]){
    scale=sx=sy=fit*z;x=limit(x,W,RW*sx);y=limit(y,H,RH*sy)
   }else{
    // Ikhtisar direntangkan: baris memenuhi lebar layar agar mudah diketuk
-   const L=48,R=40,T=6,B=6
+   const L=38,R=8,T=6,B=6
    sx=(W-L-R)/g.h;sy=(H-T-B)/RH;sx=Math.min(sx,sy*4);sy=Math.min(sy,sx*4)
    x=L-lo*sx+((W-L-R)-g.h*sx)/2;y=T+((H-T-B)-RH*sy)/2
   }
@@ -51,14 +51,8 @@ function mountMap(g,source,mode,c=configs[gh]){
    if(txt&&edge){ctx.strokeStyle='#000a';ctx.lineWidth=Math.max(2,size*.16);ctx.lineJoin='round';ctx.strokeText(txt,u,v)}
    if(txt)ctx.fillText(txt,u,v)
   }
-  function vtitle(t,u,v,size){ctx.save();ctx.translate(u,v);ctx.rotate(-Math.PI/2);title(t,0,size*.36,size);ctx.restore()}
-  for(let b of g.beds){
-   rect(...rot(b.x-2,base-b.length,b.width+4,b.length),'#c4d5ca')
-   if(b!==g.beds.at(-1)&&c.gap*sy>=11)title('LORONG',X(lo+g.h/2),Y(RH-b.x-b.width-c.gap/2)+3.5,9)
-  }
-  const doorY=Y(RH-g.width*c.door/100),dx=X(base)
-  rect(dx+11,doorY-15,3,30,'#17684a');vtitle('PINTU',dx+24,doorY,11)
-  vtitle('SISI BELAKANG',X(lo)-35,Y(RH/2),10)
+  // Latar per baris dengan jarak seragam; tanpa tulisan lorong/pintu agar peta bersih
+  for(let r of g.rows)rect(...rot(r.x-1.5,base-r.len,r.w+3,r.len),'#c4d5ca')
   let s=manual?current():source,pad1=Math.min(.6,d*sx*.04)
   for(let r of g.rows)for(let p of r.items){
    let [u,v,w,h]=rot(p.x,base-p.y-d,d,d)
@@ -170,7 +164,7 @@ function rCats(s,g){
  return Object.keys(n).sort((a,b)=>rank(a)-rank(b)||n[b]-n[a]).map(k=>({key:k,n:n[k],...rStyle(k)}))
 }
 function drawR(s,g,title){
- const el=$('#rmap'),cw=22,rh=30,gap=3,bedGap=12,L=54,R=54,T=50,slots=configs[gh].slots
+ const el=$('#rmap'),cw=22,rh=30,gap=3,bedGap=0,L=54,R=54,T=50,slots=configs[gh].slots
  const maxN=Math.max(...g.rows.map(r=>r.n)),total=g.plants.length,cats=rCats(s,g)
  const W=L+maxN*cw+R,colW=270,cols=Math.max(1,Math.floor((W-40)/colW))
  let bodyH=g.rows.reduce((a,r,i)=>a+rh+gap+(i&&r.bed!==g.rows[i-1].bed?bedGap:0),0)

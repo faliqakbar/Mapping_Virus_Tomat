@@ -12,7 +12,7 @@ const stamp=()=>new Date().toISOString()
 const pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'N/A'
 const relative=(a,b)=>b?pct(a-b,b):a?'kasus baru dari 0':'—'
 function master(mode){
- return {id:'SIM-0'+(mode+1),name:'GH SIM-0'+(mode+1),mode,farm:'Kebun demo',crop:'Tomat',cycle:'T26',planting:'2026-10-01',version:1,slots:2,door:50,gap:18,orientation:'Pintu di bawah',unit:'relatif',margin:14,cell:10,space:4,
+ return {id:'SIM-0'+(mode+1),name:'GH SIM-0'+(mode+1),mode,farm:'Kebun demo',crop:'Tomat',cycle:'T26',planting:'2026-10-01',version:1,slots:2,door:50,gap:6,orientation:'Pintu di bawah',unit:'relatif',margin:14,cell:10,space:6,
  beds:[50,48,45,50,38,30].map((n,i)=>[0,1].map(j=>({id:'R'+pad(i*2+j+1),n,pitch:14,offset:0,reverse:false})))}
 }
 function geometry(c){
@@ -38,7 +38,7 @@ function geometry(c){
   x+=c.gap-space
   return {bed,x:start,width,length}
  })
- return {beds,rows,plants,h,width:x-c.gap+margin,height:h+180,base:h+90,cell}
+ return {beds,rows,plants,h,width:x-c.gap+margin,height:h+100,base:h+90,cell}
 }
 function session(g,date,prev){
  let obs={},targets=[]
