@@ -1,8 +1,13 @@
-const legend=()=>'<div class="legend">'+diseases.map((d,i)=>d.active||used(i)?'<span><i style="'+paint([i])+'"></i>'+esc(d.name)+'</span>':'').join('')+labels.map((l,i)=>i===2?'':'<span><i class="s'+i+'">'+marks[i]+'</i>'+l+'</span>').join('')+'</div>'
-function mapHTML(manual){
+// Legenda hanya penyakit yang tampil di peta, supaya tidak memanjang
+function legend(src=current()){
+ let seen=page===2&&filter>=0?[filter]:[...new Set(Object.values(src?.obs||{}).flatMap(o=>o.s===2?o.d:[]))]
+ seen.sort((a,b)=>diseases[a].note-diseases[b].note||a-b)
+ return '<div class="legend">'+seen.map(i=>'<span><i style="'+paint([i])+'"></i>'+esc(short(diseases[i].name))+'</span>').join('')+labels.map((l,i)=>i===2?'':'<span><i class="s'+i+'">'+marks[i]+'</i>'+l+'</span>').join('')+'</div>'
+}
+function mapHTML(manual,src){
  return '<div class="map'+(page===2?' tall':'')+'"><canvas class="'+(manual?'manual':'')+'"></canvas>'+(manual?'<button class="icon whole-btn" onclick="setFull(!full)"></button>':'')+'</div>'+
  (manual?'<div class="line zoom"><div><b id="scale"></b><small id="hint"></small></div><button class="icon" aria-label="Tampilkan seluruh peta" onclick="zoomBy(0)">⤢</button><button class="icon" aria-label="Perkecil" onclick="zoomBy(.5)">−</button><button class="icon primary" aria-label="Perbesar" onclick="zoomBy(2)">+</button></div>':'')+
- legend()+(manual?'':'<small>A kiri · B kanan menghadap belakang. Denah relatif, tidak berskala.</small>')
+ legend(src)+(manual?'':'<small>A kiri · B kanan menghadap belakang. Denah relatif, tidak berskala.</small>')
 }
 let drawMap,zoomBy,observer,full=false
 // Peta SIM-02 memenuhi layar; bilah browser ikut disembunyikan bila didukung (iPhone tidak)

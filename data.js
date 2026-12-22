@@ -1,4 +1,7 @@
 // Catatan menyimpan nomor urut penyakit: jangan hapus atau ubah urutan, cukup nonaktifkan
+// Daftar kebun versi 2; ditambahkan setelah lima bawaan lama agar nomor catatan lama tidak bergeser
+const diseaseList=[['TYLCV (Tomato Yellow Leaf Curl Virus)','#c10020'],['ToBRFV (Tomato Brown Rugose Fruit Virus)','#7f180d'],['ToMV (Tomato Mosaic Virus)','#f6768e'],['CMV (Cucumber Mosaic Virus)','#b32851'],['TSWV (Tomato Spotted Wilt Virus)','#f13a13'],['PepMV (Pepino Mosaic Virus)','#803e75'],['Early blight (Alternaria)','#593315'],['Layu Fusarium','#00538a'],['Layu bakteri','#53377a'],['Late blight (Phytophthora)','#cea262'],['Cercospora','#ff6800'],['Powdery mildew','#ff7a5c'],['Botrytis cinerea','#f4c800'],['White mold','#a6bdd7']]
+const dz=s=>Math.max(0,diseases.findIndex(d=>d.name.startsWith(s)))
 let diseases=[['Suspek virus','#da4445'],['Suspek Botrytis','#ef8a17'],['Suspek powdery mildew','#7b4fd0'],['Gejala layu','#2a7fd4'],['Lainnya','#f2c500']].map(([name,color],i)=>({name,color,active:true,note:i===4}))
 const labels=['Belum diperiksa','Tanpa gejala','Bergejala','Eradikasi','Kosong']
 const colors=['#d7dfdd','#219465','#da4445','#48555c','#ffffff']
@@ -51,13 +54,13 @@ function seed(g){
  const record=(s,d=[],date=a.date)=>({s,d,updated:date+'T08:00:00+07:00',note:'',reason:s===3?'Simulasi':'',removed:s===3?date:''})
  g.plants.forEach(({id,row,j},i)=>{
   if(i%79===0)return
-  a.obs[id]=i%103===0?record(3):i%157===0?record(4):i%37===0||row==='R04'&&j>=13&&j<=19?record(2,[i%3]):record(1)
+  a.obs[id]=i%103===0?record(3):i%157===0?record(4):i%37===0||row==='R04'&&j>=13&&j<=19?record(2,[dz(['TYLCV','Early blight','Botrytis'][i%3])]):record(1)
  })
  let b=session(g,'2026-12-14',a)
  g.plants.forEach(({id,row,j},i)=>{
   if(b.obs[id]||i%5===0||i>780||['R03','R09'].includes(row)&&[12,35].includes(j))return
   let old=a.obs[id]
-  b.obs[id]=i%111===0?record(3,[],b.date):i%61===0||row==='R07'&&j>=21&&j<=25?record(2,[0,3],b.date):old?.s===2&&i%2?record(2,old.d,b.date):record(1,[],b.date)
+  b.obs[id]=i%111===0?record(3,[],b.date):i%61===0||row==='R07'&&j>=21&&j<=25?record(2,[dz('TYLCV'),dz('Layu Fusarium')],b.date):old?.s===2&&i%2?record(2,old.d,b.date):record(1,[],b.date)
  })
  return [a,b]
 }
