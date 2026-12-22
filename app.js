@@ -253,13 +253,17 @@ function report(s,g){
  '<h3>Per baris</h3>'+table(['Baris','Diperiksa','Kasus','Insidensi'],g.rows.map(r=>{let x=stats(s,prev,r.items,filter);return [rowName(r.id),x.done+'/'+x.target,x.cases,x.inc]}))+
  '<small>Satu tanaman dapat memiliki beberapa gejala. Perubahan kategori memakai pasangan pengamatan hidup yang valid. Gejala yang hilang tidak membuktikan bebas patogen.</small>'
  app.innerHTML+=btn('Unduh CSV untuk RStudio','downloadCsv()','primary')
- let r=g.rows.length&&$('.rwrap');drawR(s,g,configs[gh].name+' · '+sessionName(s,week));r.scrollLeft=r.scrollWidth
+ let r=g.rows.length&&$('.rwrap');drawR(s,g,configs[gh].name+' · '+sessionName(s,week),prev);r.scrollLeft=r.scrollWidth
 }
 // Daftar perubahan per penyakit: naik paling banyak di atas
-function updates(s,prev,g,shown=[...order(),...diseases.map((d,i)=>i).filter(i=>!diseases[i].active&&used(i))]){
+// Perubahan per penyakit (dipakai halaman dan gambar PNG): kenaikan terbesar di atas
+function diseaseChanges(s,prev,g,shown=[...order(),...diseases.map((d,i)=>i).filter(i=>!diseases[i].active&&used(i))]){
  let list=shown.map(i=>({i,x:stats(s,prev,g.plants,i),y:prev&&stats(prev,null,g.plants,i)})).filter(v=>v.x.cases||v.y?.cases)
+ return list.sort((a,b)=>(b.x.cases-(b.y?.cases||0))-(a.x.cases-(a.y?.cases||0))||b.x.cases-a.x.cases)
+}
+function updates(s,prev,g,shown=[...order(),...diseases.map((d,i)=>i).filter(i=>!diseases[i].active&&used(i))]){
+ let list=diseaseChanges(s,prev,g,shown)
  if(!list.length)return '<p class="ok">✓ Tidak ada tanaman bergejala</p>'
- list.sort((a,b)=>(b.x.cases-(b.y?.cases||0))-(a.x.cases-(a.y?.cases||0))||b.x.cases-a.x.cases)
  return '<section class="upd">'+list.map(({i,x,y})=>{
   let d=y?x.cases-y.cases:null,cls=d>0?'up':d<0?'down':'same'
   let chip=d==null?'<span class="chip same">Periode pertama</span>':`<span class="chip ${cls}">${d>0?'▲ +':d<0?'▼ ':'= '}${d} (${relative(x.cases,y.cases)})</span>`

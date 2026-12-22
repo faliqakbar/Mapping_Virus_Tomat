@@ -164,12 +164,16 @@ function rCats(s,g){
  const rank=k=>k==='s1'?0:k[0]==='d'?1:k==='other'?2:k==='s3'?3:k==='s4'?4:5
  return Object.keys(n).sort((a,b)=>rank(a)-rank(b)||n[b]-n[a]).map(k=>({key:k,n:n[k],...rStyle(k)}))
 }
-function drawR(s,g,title){
+function drawR(s,g,title,prev){
  const el=$('#rmap'),cw=22,rh=30,gap=3,bedGap=0,L=54,R=54,T=50,slots=configs[gh].slots
  const maxN=Math.max(...g.rows.map(r=>r.n)),total=g.plants.length,cats=rCats(s,g)
  const W=L+maxN*cw+R,colW=270,cols=Math.max(1,Math.floor((W-40)/colW))
  let bodyH=g.rows.reduce((a,r,i)=>a+rh+gap+(i&&r.bed!==g.rows[i-1].bed?bedGap:0),0)
- const H=T+bodyH+44+28+Math.ceil(cats.length/cols)*22+12,ratio=2
+ // Bagian perubahan penyakit di bawah legenda, agar PNG bisa langsung dibagikan
+ const ch=diseaseChanges(s,prev,g),all=stats(s,prev,g.plants),was=prev&&stats(prev,null,g.plants)
+ const uneven=all.done<all.target||was&&was.done<was.target
+ const changeH=prev?38+24+24+Math.max(1,ch.length)*22+(uneven?20:0)+8:40
+ const H=T+bodyH+44+28+Math.ceil(cats.length/cols)*22+12+changeH,ratio=2
  el.width=W*ratio;el.height=H*ratio;el.style.width=W+'px';el.style.height=H+'px'
  const ctx=el.getContext('2d');ctx.setTransform(ratio,0,0,ratio,0,0)
  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
@@ -205,6 +209,28 @@ function drawR(s,g,title){
   fill(x,yy,15,15,c.colors);ctx.strokeStyle='#555';ctx.lineWidth=.8;ctx.strokeRect(x,yy,15,15)
   text(c.label+' — '+c.n+' tanaman ('+(100*c.n/total).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+'%)',x+21,yy+12,11.5,'left')
  })
+ y+=Math.ceil(cats.length/cols)*22+28
+ ctx.strokeStyle='#ccd6cf';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(L,y-14);ctx.lineTo(W-R,y-14);ctx.stroke()
+ if(!prev){text('Periode pertama: belum ada sesi pembanding.',W/2,y+6,12,'center','#555');return}
+ text('Perubahan penyakit dari '+sessionName(prev,db[gh].indexOf(prev)),W/2,y+6,13,'center','#222','bold');y+=26
+ const sign=d=>d>0?'▲ +'+d:d<0?'▼ '+d:'= 0',tone=d=>d>0?'#b3261e':d<0?'#116348':'#555'
+ let dt=all.cases-was.cases
+ text('Total tanaman bergejala: '+all.cases+' (lalu '+was.cases+')   '+sign(dt)+' ('+relative(all.cases,was.cases)+')   ·   insidensi '+all.inc+' (lalu '+was.inc+')',W/2,y+6,12,'center',tone(dt),'bold');y+=24
+ // Kolom: nama rata kiri, angka rata kanan pada tepi kolomnya
+ const tw=Math.min(W-L-R,820),tx=(W-tw)/2,colX=[0,.44,.54,.78,.9,1].map(f=>tx+f*tw)
+ ;['Penyakit','Lalu','Kini','Perubahan','Kasus baru','Insidensi'].forEach((h,k)=>text(h,colX[k],y,11.5,k?'right':'left','#555','bold'))
+ y+=8;ctx.beginPath();ctx.moveTo(tx,y);ctx.lineTo(tx+tw,y);ctx.stroke();y+=16
+ if(!ch.length){text('Tidak ada tanaman bergejala pada kedua sesi.',tx,y,12,'left','#555');y+=22}
+ for(let {i,x,y:b} of ch){
+  let d=x.cases-b.cases
+  fill(colX[0],y-11,13,13,[diseases[i].color]);ctx.strokeStyle='#555';ctx.lineWidth=.8;ctx.strokeRect(colX[0],y-11,13,13)
+  text(short(diseases[i].name),colX[0]+20,y,12,'left','#222','bold')
+  text(b.cases,colX[1],y,12,'right');text(x.cases,colX[2],y,12,'right','#222','bold')
+  text(sign(d)+' ('+relative(x.cases,b.cases)+')',colX[3],y,12,'right',tone(d),'bold')
+  text(x.fresh,colX[4],y,12,'right');text(x.inc,colX[5],y,12,'right')
+  y+=22
+ }
+ if(uneven)text('Catatan: pemeriksaan belum lengkap, perbandingan antarsesi belum setara.',tx,y+2,11,'left','#8a6100')
 }
 function downloadR(){
  let name=configs[gh].name+' '+sessionName(db[gh][week],week).replace(/[^\w\- ]+/g,'')+'.png'
