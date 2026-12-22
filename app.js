@@ -107,7 +107,7 @@ function home(){
  <progress aria-label="Progres pemeriksaan" max="${t.target||1}" value="${t.done}"></progress>
  <div class="line fill">${btn('Laporan','go(2,'+i+')')}${btn('Lanjut scouting ›','go(1,'+i+')','primary')}</div>
  <small>${g.rows.length} baris · ${g.plants.length/c.slots} polybag · ${g.plants.length.toLocaleString('id-ID')} tanaman</small></section>`
- }).join('')+'</div>'+btn('Unduh log pengujian (JSON)','downloadLog()','quiet')+'<small class="center">Data simulasi, tersimpan di browser ini saja.</small>'
+ }).join('')+'</div>'+btn('Unduh log pengujian (JSON)','downloadLog()','quiet')+'<small class="center">Data simulasi, tersimpan di browser ini saja.<br>Versi '+appVersion()+'</small>'
 }const topbar=()=>`<div class="line"><div class="seg" role="group" aria-label="Pilih GH">${configs.map((c,i)=>`<button class="${gh===i?'active':''}" aria-pressed="${gh===i}" onclick="go(page,${i})">${c.name}</button>`).join('')}</div><button class="icon" aria-label="Kelola sesi" onclick="menu()">⋮</button></div>`
 function render(){
  $('nav').innerHTML=['GH','Scouting','Laporan','Pengaturan'].map((n,i)=>btn(`<span><svg viewBox="0 0 24 24" aria-hidden="true">${icons[i]}</svg></span>${n}`,'go('+i+')',page===i?'active':'')).join('')
@@ -267,3 +267,5 @@ function updates(s,prev,g,shown){
   return `<div class="line"><div><b><i class="dot" style="${paint([i])}"></i>${esc(short(diseases[i].name))}</b><small>${y?'Lalu '+y.cases+' · ':''}${x.fresh} kasus baru · insidensi ${x.inc}</small></div><div class="num"><div class="big">${x.cases}</div>${chip}</div></div>`
  }).join('')+'</section>'
 }
+// Versi diambil dari ?v= pada alamat app.js, agar mudah dicek apakah HP sudah memuat yang terbaru
+function appVersion(){let v=(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d{12})/)||[])[1];return v?v.slice(6,8)+'/'+v.slice(4,6)+'/'+v.slice(0,4)+' '+v.slice(8,10)+'.'+v.slice(10):'lokal'}
