@@ -1,4 +1,4 @@
-let draft=master(0),drafts=read('petakDrafts',[]),openBed=0,tab=0
+let draft=master(),drafts=read('petakDrafts',[]),openBed=0,tab=0
 draft.name='GH baru'
 const spare=['#c2378f','#8a5a2b','#00a3b4','#1b2f8f','#ff9e9e','#b5a100','#5c1a1a','#e36bd2']
 const tabs=()=>'<div class="seg" role="group" aria-label="Pengaturan">'+['Penyakit','Layout GH'].map((n,i)=>`<button class="${tab===i?'active':''}" aria-pressed="${tab===i}" onclick="tab=${i};builder();window.scrollTo(0,0)">${n}</button>`).join('')+'</div>'
@@ -34,7 +34,7 @@ function addDisease(){
 function toggleDisease(i,active){if(keepDiseases(patch(i,{active}),active?'Diaktifkan lagi':'Dinonaktifkan. Catatan lama tetap ada.'))builder()}
 function diseaseSettings(){
  let off=diseases.map((d,i)=>i).filter(i=>!diseases[i].active)
- app.innerHTML=tabs()+'<div><h1>Daftar penyakit</h1><small>Ketuk kotak warna atau nama untuk mengubah. Tersimpan otomatis di HP ini dan berlaku untuk kedua GH.</small></div><section>'+
+ app.innerHTML=tabs()+'<div><h1>Daftar penyakit</h1><small>Ketuk kotak warna atau nama untuk mengubah. Tersimpan otomatis di HP ini.</small></div><section>'+
  order().map(i=>[diseases[i],i]).map(([d,i])=>d.active?`<div class="line disease"><input type="color" aria-label="Warna ${esc(d.name)}" value="${esc(d.color)}" onchange="colorDisease(${i},this)"><input id="disease${i}" aria-label="Nama penyakit" maxlength="40" enterkeyhint="done" value="${esc(d.name)}" onchange="renameDisease(${i},this)" onkeydown="if(event.key==='Enter')this.blur()">${d.note?'<small class="must">wajib catatan</small>':`<button class="icon danger" aria-label="Nonaktifkan ${esc(d.name)}" onclick="toggleDisease(${i},false)">✕</button>`}</div>`:'').join('')+'</section>'+
  btn('+ Tambah penyakit','addDisease()','primary')+
  (off.length?'<h3>Dinonaktifkan</h3><section>'+off.map(i=>`<div class="line"><span><i class="dot" style="${paint([i])}"></i>${esc(diseases[i].name)}</span>${btn('Aktifkan','toggleDisease('+i+',true)')}</div>`).join('')+'</section>':'')+
@@ -44,10 +44,10 @@ function builder(){
  if(!tab){diseaseSettings();return}
  const field=(title,obj,k,path,min,max,step=1)=>`<label>${title}<input required ${min==null?'maxlength="48"':'type="number" inputmode="numeric" min="'+min+'" max="'+max+'" step="'+step+'"'} value="${esc(obj[k])}" oninput="${path}.${k}=${min==null?'this.value.trim()':'+this.value'};preview()"></label>`
  const main=(title,k,...args)=>field(title,draft,k,'draft',...args)
- app.innerHTML=tabs()+'<div><h1>Pengaturan layout</h1><small>Draf tersimpan terpisah dari kedua GH demo. Jarak dalam satuan relatif.</small></div>'+
+ app.innerHTML=tabs()+'<div><h1>Pengaturan layout</h1><small>Draf tersimpan terpisah dari GH yang sedang dipakai. Jarak dalam satuan relatif.</small></div>'+
  (drafts.length?'<div class="chips">'+drafts.map((v,i)=>btn(esc(v.name),'draft=structuredClone(drafts['+i+']);openBed=0;builder()')).join('')+'</div>':'')+
  '<div id="editor"><section><div class="grid">'+[['Nama GH','name'],['Kebun','farm'],['Komoditas','crop'],['Siklus','cycle'],['Arah belakang','orientation'],['Pintu dari kiri (%)','door',0,100],['Lebar lorong','gap',4,100],['Tanaman/polybag','slots',1,4]].map(a=>main(...a)).join('')+
- '</div><label>Metode<select onchange="draft.mode=+this.value">'+options(methods,draft.mode)+'</select></label></section>'+
+ '</div></section>'+
  draft.beds.map((bed,i)=>`<details ${i===openBed?'open':''} ontoggle="if(this.open)openBed=${i}"><summary>BED-${pad(i+1)}<small>${bed.length} baris</small></summary><div class="in">`+
  bed.map((r,j)=>{
  let path='draft.beds['+i+']['+j+']'

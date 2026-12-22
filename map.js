@@ -95,10 +95,6 @@ function mountMap(g,source,mode,c=configs[gh]){
  }
  drawMap=draw;size();observer=new ResizeObserver(size);observer.observe(el)
  const point=e=>{let b=el.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
- if(mode==='guided')el.onclick=e=>{
-  let wx=g.width-(point(e)[1]-y)/sy,off=g.rows.map(r=>Math.abs(wx-r.x-r.w/2)),best=Math.min(...off)
-  if(best<=(g.cell*c.slots+c.gap)/2)openRow(off.indexOf(best))
- }
  if(!manual)return
  function zoom(k,u=W/2,v=H/2){
   let n=Math.max(1,Math.min(Math.max(24,8/fit),z*k))
