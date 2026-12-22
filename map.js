@@ -319,7 +319,7 @@ function recap(list=db[gh].slice(0,week+1),g=geo()){
   {label:'Eradikasi',f:o=>o?.s===3},{label:'Kosong',f:o=>o?.s===4,opt:true}]
  // Kosong hanya tampil bila pernah ada
  rows=rows.map(r=>({...r,n:list.map(s=>count(s,r.f))})).filter(r=>!r.opt||r.n.some(Boolean))
- return {heads:list.map(s=>'P'+s.id+' ('+monthName(s.date)+')'),rows,total}
+ return {heads:list.map(s=>'P'+s.id+' ('+(s.label||monthName(s.date))+')'),rows,total}
 }
 function recapCell(r,k,total){
  let n=r.n[k],t=num(n)+' ('+share(n,total)+')'

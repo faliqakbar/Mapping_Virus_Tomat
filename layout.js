@@ -54,7 +54,9 @@ function editGh(i){
 function ghList(){
  app.innerHTML=tabs()+'<div><h1>Daftar GH</h1><small>Semua GH memakai Manual Zoom Mapping. Tiap GH punya pengamatan dan catatan sendiri.</small></div><section>'+
  configs.map((c,i)=>{let g=maps[i];return `<div class="line"><div><b>${esc(c.name)}</b><small>${g.blocks.length>1?g.blocks.length+' blok · ':''}${g.nRows} baris · ${num(g.plants.length/c.slots)} polybag · ${num(g.plants.length)} tanaman${hasRecords(i)?' · ada catatan':''}</small></div>${btn('Ubah','editGh('+i+')')}</div>`}).join('')+'</section>'+
- btn('+ Tambah GH','editGh(-1)','primary')
+ btn('+ Tambah GH','editGh(-1)','primary')+
+ btn('Impor data CSV',"$('#csvIn').click()")+'<input type="file" id="csvIn" accept=".csv,text/csv" multiple hidden onchange="importFiles(this.files)">'+
+ '<small>Impor rekap lama: pilih semua file CSV satu GH sekaligus (contoh GH27_rekap_…_Minggu11.csv, atau GH9_Master_Minggu_2.csv sampai _8). Tiap minggu menjadi satu pengamatan.</small>'
 }
 const rowInputs=bi=>form0.blocks[bi].rows.map((n,i)=>`<label>B${i+1}<input type="number" inputmode="numeric" required min="1" max="${maxBags}" value="${n}" oninput="setBag(${bi},${i},this)"></label>`).join('')
 const blockSum=b=>b.rows.length+' baris · '+num(b.rows.reduce((a,n)=>a+n,0))+' polybag'

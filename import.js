@@ -1,0 +1,146 @@
+// Impor CSV rekap lama ke peta. Dua format dikenali:
+// 1) Rekap lebar (contoh GH27): blok, baris, no_polybag, tanaman_1_mingguN, tanaman_2_mingguN, … (banyak minggu dalam satu file)
+// 2) Master per minggu (contoh GH9): GH, Baris, Nomor_Polybag, Sisi_Kiri, Sisi_Kanan; nomor minggu dari nama file (…Minggu_2.csv)
+// Tiap minggu menjadi satu pengamatan (P1, P2, …) berlabel "Minggu N". Tanaman 1/Sisi kiri = A, tanaman 2/Sisi kanan = B.
+function parseCsv(text){
+ let rows=[],row=[],f='',q=false
+ text=text.replace(/^\uFEFF/,'')
+ for(let i=0;i<text.length;i++){
+  let c=text[i]
+  if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true
+  else if(c===','){row.push(f);f=''}
+  else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}
+  else f+=c
+ }
+ if(f||row.length){row.push(f);rows.push(row)}
+ return rows.filter(r=>r.some(v=>v.trim()))
+}
+// Satu file → daftar {gh, blok, baris, bag, weeks:{N:[tanaman1, tanaman2]}}
+function readSource(file,text){
+ let [head,...rows]=parseCsv(text)
+ if(!head)throw file+': file kosong'
+ let col={};head.forEach((k,i)=>col[k.trim().toLowerCase()]=i)
+ let ghName=(/^(GH[^_\s]*)/i.exec(file)||[])[1]||''
+ if('sisi_kiri' in col&&'sisi_kanan' in col){
+  let w=+(/minggu[_\s-]*(\d+)/i.exec(file)||[])[1]
+  if(!w)throw file+': nomor minggu tidak ada di nama file (contoh: GH9_Master_Minggu_2.csv)'
+  return rows.map(r=>({gh:(r[col.gh]||ghName).trim(),blok:'',baris:+r[col.baris],bag:+r[col.nomor_polybag],weeks:{[w]:[r[col.sisi_kiri],r[col.sisi_kanan]]}}))
+ }
+ let weeks=head.map(k=>+(/^tanaman_1_minggu(\d+)$/i.exec(k.trim())||[])[1]).filter(Boolean)
+ if(weeks.length&&'baris' in col&&'no_polybag' in col){
+  return rows.map(r=>{
+   let o={gh:ghName,blok:(r[col.blok]||'').trim(),baris:+r[col.baris],bag:+r[col.no_polybag],weeks:{}}
+   for(let w of weeks)o.weeks[w]=[r[col['tanaman_1_minggu'+w]],r[col['tanaman_2_minggu'+w]]]
+   return o
+  })
+ }
+ throw file+': format kolom tidak dikenal'
+}
+// Nama penyakit di CSV → indeks daftar penyakit; yang belum ada ditambahkan (added)
+const importAlias={phytophthora:'Late blight (Phytophthora)',fusarium:'Layu Fusarium',botrytis:'Botrytis cinerea','early blight':'Early blight (Alternaria)'}
+function diseaseIndex(list,name,added){
+ let n=name.trim().replace(/\s+/g,' '),t=(importAlias[n.toLowerCase()]||n).toLowerCase()
+ let i=list.findIndex(d=>[d.name,short(d.name),longName(d.name)||''].some(v=>v.toLowerCase()===t))
+ if(i>=0)return i
+ let color=spare.find(c=>!list.some(d=>d.color===c))||spare[list.length%spare.length]
+ list.push({name:n[0].toUpperCase()+n.slice(1),color,active:true,note:false});added.push(n)
+ return list.length-1
+}
+// Teks status → {s,d,note} atau null (sehat)
+function importStatus(v,list,added){
+ v=(v||'').trim();let t=v.toLowerCase()
+ if(!t||t.startsWith('sehat'))return null
+ if(t.startsWith('tidak ada tanaman'))return {s:4,d:[],note:''}
+ let era=/eradikasi/i.test(v),notes=[],d=[]
+ for(let n of v.replace(/-?\s*eradikasi/ig,'').split('+').map(x=>x.trim()).filter(Boolean)){
+  let m=/^(.*?)\s*\((.*)\)$/.exec(n),t2=n.toLowerCase()
+  if(m&&!list.some(x=>x.name.toLowerCase()===t2)){n=m[1];notes.push(m[2])}
+  d.push(diseaseIndex(list,n,added))
+ }
+ if(!era&&!d.length)return {s:2,d:[list.findIndex(x=>x.note)],note:v}
+ return {s:era?3:2,d:[...new Set(d)],note:notes.join('; ')}
+}
+// Gabungkan semua file per GH: layout dari baris/polybag terbesar, minggu diurutkan
+function importGroups(sources){
+ let groups={}
+ for(let r of sources){
+  if(!r.gh||!r.baris||!r.bag)continue
+  let g=groups[r.gh]??={name:r.gh,plants:{},weeks:new Set()},k=r.blok+'|'+r.baris+'|'+r.bag
+  let p=g.plants[k]??={blok:r.blok,baris:r.baris,bag:r.bag,weeks:{}}
+  for(let w in r.weeks){p.weeks[w]=r.weeks[w];g.weeks.add(+w)}
+ }
+ return Object.values(groups).map(g=>{
+  let names=[...new Set(Object.values(g.plants).map(p=>p.blok))].sort()
+  let blocks=names.map((b,bi)=>{
+   let rows=[]
+   for(let p of Object.values(g.plants))if(p.blok===b)rows[p.baris-1]=Math.max(rows[p.baris-1]||0,p.bag)
+   return {key:bi?'K'+(bi+1):'',name:b,flip:true,rows:Array.from(rows,n=>n||1)}
+  })
+  return {...g,blocks,weeks:[...g.weeks].sort((a,b)=>a-b)}
+ })
+}
+// Bangun daftar pengamatan untuk satu GH. Nilai yang sama dengan minggu lalu tetap "terbawa".
+function importSessions(group,c,list,added){
+ let g=geometry(c),date=today(),at=stamp(),ids={},out=[],prev=null
+ g.rows.forEach(r=>r.items.forEach(p=>ids[r.block+'|'+r.num+'|'+p.j+'|'+p.slot]=p.id))
+ const same=(a,b)=>a.s===b.s&&a.d.length===b.d.length&&a.d.every(i=>b.d.includes(i))&&(a.note||'')===(b.note||'')
+ for(let w of group.weeks){
+  // targets (daftar tanaman yang bisa diubah) tidak ditampilkan di mana pun; dikosongkan agar hemat ruang penyimpanan
+  let s=session(g,date,prev)
+  s.label='Minggu '+w
+  for(let p of Object.values(group.plants)){
+   let bi=group.blocks.findIndex(b=>b.name===p.blok),pair=p.weeks[w]
+   if(!pair)continue
+   pair.forEach((txt,k)=>{
+    let id=ids[bi+'|'+p.baris+'|'+p.bag+'|'+'AB'[k]];if(!id)return
+    let v=importStatus(txt,list,added),old=s.obs[id]
+    // Eradikasi tanpa nama penyakit: pakai penyakit minggu sebelumnya
+    if(v?.s===3&&!v.d.length&&prev?.obs[id]?.d?.length)v.d=prev.obs[id].d.slice()
+    if(!v){delete s.obs[id];return}
+    if(old&&same(old,v))return
+    s.obs[id]={s:v.s,d:v.d,note:v.note,updated:at,...(v.s===3?{reason:'Data impor · Minggu '+w,removed:date}:{})}
+   })
+  }
+  s.targets=[];out.push(s);prev=s
+ }
+ return out
+}
+let pending=null
+async function importFiles(files){
+ if(!files?.length)return
+ try{
+  let sources=[]
+  for(let f of [...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})))sources.push(...readSource(f.name,await f.text()))
+  let groups=importGroups(sources)
+  if(!groups.length)throw 'Tidak ada data tanaman yang terbaca'
+  let list=diseases.map(d=>({...d})),added=[]
+  pending=groups.map(gr=>{
+   let i=configs.findIndex(c=>c.name.trim().toLowerCase()===gr.name.toLowerCase())
+   let id=i>=0?configs[i].id:newId(),c=makeGh(gr.name,gr.blocks,2,id,i>=0?configs[i].store:'petak-'+id,{side:'none',at:.5},{showNames:true})
+   if(i>=0)c={...configs[i],blocks:c.blocks,slots:2};delete c.beds
+   let data=importSessions(gr,c,list,added),t=stats(data.at(-1),null,geometry(c).plants)
+   return {i,c,data,t,gr}
+  })
+  pending.list=list;pending.added=[...new Set(added)]
+  sheet('<h2>Impor data CSV</h2>'+pending.map(p=>`<section><b>${esc(p.c.name)}</b>${p.i>=0?' <span class="tag">ganti data lama</span>':''}<small>${p.gr.blocks.length>1?p.gr.blocks.length+' blok · ':''}${p.gr.blocks.reduce((a,b)=>a+b.rows.length,0)} baris · ${num(Object.keys(p.gr.plants).length)} polybag<br>${p.data.length} pengamatan: Minggu ${p.gr.weeks[0]}${p.gr.weeks.length>1?'–'+p.gr.weeks.at(-1):''} → P1–P${p.data.length}<br>Minggu ${p.gr.weeks.at(-1)}: ${num(p.t.count[2])} bergejala · ${num(p.t.count[3])} eradikasi · ${num(p.t.count[1])} sehat${p.t.count[4]?' · '+num(p.t.count[4])+' kosong':''}</small></section>`).join('')+
+   (pending.added.length?`<p>Penyakit baru ditambahkan: ${pending.added.map(esc).join(', ')}</p>`:'')+
+   `<small>${pending.some(p=>p.i>=0)?'GH dengan nama yang sama akan diganti seluruh pengamatannya. ':''}Tanggal tiap pengamatan diisi hari ini; label minggu dari file. Denah bisa diubah lagi di Pengaturan → GH.</small><div class="foot">${btn('Batal','dlg.close()')}${btn('Impor','applyImport()','primary')}</div>`)
+ }catch(e){toast('Impor gagal: '+(e.message||e));console.error(e)}
+ finally{let el=$('#csvIn');if(el)el.value=''}
+}
+function applyImport(){
+ if(!pending)return
+ let list=configs.slice(),stores=[]
+ for(let p of pending){
+  if(!write(p.c.store,p.data)){stores.forEach(drop);toast('Impor gagal: ruang penyimpanan browser penuh');return}
+  if(p.i<0)stores.push(p.c.store)
+  if(p.i>=0)list[p.i]=p.c;else{p.i=list.length;list.push(p.c)}
+ }
+ if(!write('petakGH',list)||!write('petakDiseases',pending.list)){stores.forEach(drop);toast('Impor gagal: ruang penyimpanan browser penuh');return}
+ diseases=pending.list;configs=list;maps=configs.map(geometry)
+ for(let p of pending)db[p.i]=p.data
+ let first=pending[0].i,names=pending.map(p=>p.c.name).join(', ')
+ log('impor csv',names);pending=null;dlg.close()
+ pick(first,2);toast('✓ Diimpor · '+names)
+}

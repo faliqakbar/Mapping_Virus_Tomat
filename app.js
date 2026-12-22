@@ -81,7 +81,8 @@ function go(n){
 const options=(list,n)=>list.map((s,i)=>`<option value="${i}" ${n===i?'selected':''}>${esc(s)}</option>`).join('')
 const marks=['✓','✓','!','×','○']
 const shortDate=d=>new Date(d+'T00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})
-const sessionName=s=>'P'+s.id+' · '+shortDate(s.date)
+// Pengamatan hasil impor memakai label minggu (CSV tidak punya tanggal)
+const sessionName=s=>'P'+s.id+' · '+(s.label||shortDate(s.date))
 const icons=['<path d="M4 20V10l8-6 8 6v10zM4 11h16M12 4v16"/>','<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17l2.5 2.5L21 15"/>','<path d="M5 20v-7M12 20V5M19 20v-10M3 20h18"/>','<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>']
 // Ringkasan status: tanaman yang tidak ditandai dihitung sehat
 function progress(t){
