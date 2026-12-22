@@ -82,7 +82,7 @@ function mountMap(g,source,mode,c=configs[gh]){
    $('#scale').textContent=z.toFixed(1)+'×'
    let wx=RH-(H/2-y)/sy,near=g.rows.reduce((a,r)=>Math.abs(r.x+r.w/2-wx)<Math.abs(a.x+a.w/2-wx)?r:a)
    let j=Math.max(1,Math.min(near.n,Math.floor((base-(W/2-x)/sx-near.offset)/near.pitch)+1))
-   $('#hint').textContent=!ready()?'Perbesar peta untuk memilih tanaman':'Sekitar '+rowName(near.id)+' · '+pad(near.reverse?near.n+1-j:j,3)+' — ketuk A atau B'
+   $('#hint').textContent=!ready()?'Perbesar peta untuk memilih tanaman':'Sekitar '+rowName(near.id)+' · '+pad(near.reverse?near.n+1-j:j,3)+' — ketuk '+(c.slots>1?Array.from({length:c.slots},(_,k)=>String.fromCharCode(65+k)).join(c.slots>2?', ':' atau '):'tanaman')
   }
  } function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
  function size(){

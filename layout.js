@@ -1,7 +1,6 @@
-let draft=master(),drafts=read('petakDrafts',[]),openBed=0,tab=0
-draft.name='GH baru'
+let tab=0
 const spare=['#c2378f','#8a5a2b','#00a3b4','#1b2f8f','#ff9e9e','#b5a100','#5c1a1a','#e36bd2']
-const tabs=()=>'<div class="seg" role="group" aria-label="Pengaturan">'+['Penyakit','Layout GH'].map((n,i)=>`<button class="${tab===i?'active':''}" aria-pressed="${tab===i}" onclick="tab=${i};builder();window.scrollTo(0,0)">${n}</button>`).join('')+'</div>'
+const tabs=()=>'<div class="seg" role="group" aria-label="Pengaturan">'+['Penyakit','GH'].map((n,i)=>`<button class="${tab===i?'active':''}" aria-pressed="${tab===i}" onclick="tab=${i};builder();window.scrollTo(0,0)">${n}</button>`).join('')+'</div>'
 function keepDiseases(next,msg){
  if(!write('petakDiseases',next))return false
  diseases=next;toast(msg);return true
@@ -40,40 +39,87 @@ function diseaseSettings(){
  (off.length?'<h3>Dinonaktifkan</h3><section>'+off.map(i=>`<div class="line"><span><i class="dot" style="${paint([i])}"></i>${esc(diseases[i].name)}</span>${btn('Aktifkan','toggleDisease('+i+',true)')}</div>`).join('')+'</section>':'')+
  '<small>Mengganti nama atau warna juga mengubah tampilan catatan lama. Untuk penyakit yang berbeda, tambahkan yang baru. Penyakit yang dinonaktifkan hilang dari form, tetapi catatan lamanya tetap ada di laporan.</small>'
 }
-function builder(){
- if(!tab){diseaseSettings();return}
- const field=(title,obj,k,path,min,max,step=1)=>`<label>${title}<input required ${min==null?'maxlength="48"':'type="number" inputmode="numeric" min="'+min+'" max="'+max+'" step="'+step+'"'} value="${esc(obj[k])}" oninput="${path}.${k}=${min==null?'this.value.trim()':'+this.value'};preview()"></label>`
- const main=(title,k,...args)=>field(title,draft,k,'draft',...args)
- app.innerHTML=tabs()+'<div><h1>Pengaturan layout</h1><small>Draf tersimpan terpisah dari GH yang sedang dipakai. Jarak dalam satuan relatif.</small></div>'+
- (drafts.length?'<div class="chips">'+drafts.map((v,i)=>btn(esc(v.name),'draft=structuredClone(drafts['+i+']);openBed=0;builder()')).join('')+'</div>':'')+
- '<div id="editor"><section><div class="grid">'+[['Nama GH','name'],['Kebun','farm'],['Komoditas','crop'],['Siklus','cycle'],['Arah belakang','orientation'],['Pintu dari kiri (%)','door',0,100],['Lebar lorong','gap',4,100],['Tanaman/polybag','slots',1,4]].map(a=>main(...a)).join('')+
- '</div></section>'+
- draft.beds.map((bed,i)=>`<details ${i===openBed?'open':''} ontoggle="if(this.open)openBed=${i}"><summary>BED-${pad(i+1)}<small>${bed.length} baris</small></summary><div class="in">`+
- bed.map((r,j)=>{
- let path='draft.beds['+i+']['+j+']'
- return '<div class="grid rowbox">'+[['ID baris','id'],['Polybag','n',1,200],['Jarak pusat','pitch',10,100],['Offset awal','offset',0,500]].map(([l,k,...a])=>field(l,r,k,path,...a)).join('')+
- `<label class="check"><input type="checkbox" ${r.reverse?'checked':''} onchange="${path}.reverse=this.checked;preview()">Balik nomor</label>`+
- btn('Hapus baris','draft.beds['+i+'].splice('+j+',1);builder()','danger',bed.length===1)+'</div>'
- }).join('')+'<div class="line fill">'+btn('Hapus bedengan','draft.beds.splice('+i+',1);builder()','danger',draft.beds.length===1)+btn('+ Baris','addRow('+i+')')+'</div></div></details>').join('')+
- btn('+ Bedengan','draft.beds.push([]);addRow(draft.beds.length-1)')+'</div><h3 id="total" role="status"></h3><div class="map"><canvas></canvas></div>'+btn('Simpan sebagai draf baru','saveDraft()','primary')
+// Pengaturan → GH: daftar GH, tambah, ubah, hapus. editing: null = daftar, -1 = GH baru, i = ubah GH ke-i
+let editing=null,form0=null
+const rowsOf=c=>c.beds.flat().map(r=>r.n)
+// Layout dikunci bila GH sudah punya catatan, agar posisi catatan lama tidak tertukar
+const locked=i=>i>=0&&db[i].some(s=>Object.keys(s.obs).length)
+function editGh(i){
+ let c=configs[i]
+ form0=c?{name:c.name,rows:rowsOf(c),slots:c.slots}:{name:'GH '+(configs.length+1),rows:Array(12).fill(40),slots:2}
+ editing=i;tab=1;go(3)
+}
+function ghList(){
+ app.innerHTML=tabs()+'<div><h1>Daftar GH</h1><small>Semua GH memakai Manual Zoom Mapping. Tiap GH punya sesi dan catatan sendiri.</small></div><section>'+
+ configs.map((c,i)=>{let g=maps[i];return `<div class="line"><div><b>${esc(c.name)}</b><small>${g.rows.length} baris · ${g.plants.length/c.slots} polybag · ${g.plants.length.toLocaleString('id-ID')} tanaman${locked(i)?' · ada catatan':''}</small></div>${btn('Ubah','editGh('+i+')')}</div>`}).join('')+'</section>'+
+ btn('+ Tambah GH','editGh(-1)','primary')
+}
+const rowInputs=lock=>form0.rows.map((n,i)=>`<label>B${i+1}<input type="number" inputmode="numeric" required min="1" max="300" value="${n}" ${lock?'disabled':''} oninput="form0.rows[${i}]=+this.value;preview()"></label>`).join('')
+function ghEditor(){
+ let lock=locked(editing),off=lock?'disabled':'',same=form0.rows.every(n=>n===form0.rows[0])
+ app.innerHTML=tabs()+`<div class="line start"><button class="icon" aria-label="Kembali ke daftar GH" onclick="editing=null;builder()">‹</button><div><h1>${editing<0?'Tambah GH':'Ubah GH'}</h1><small>${editing<0?'Sesi 1 dimulai hari ini setelah disimpan.':esc(configs[editing].name)}</small></div></div>
+ ${lock?'<p class="warn">GH ini sudah punya catatan, jadi hanya nama yang bisa diubah. Untuk denah lain, tambahkan GH baru atau hapus datanya lewat menu ⋮.</p>':''}
+ <div id="editor"><section><label>Nama GH<input id="ghName" required maxlength="40" value="${esc(form0.name)}" oninput="form0.name=this.value;preview()"></label>
+ <div class="grid"><label>Jumlah baris<input type="number" inputmode="numeric" required min="1" max="60" value="${form0.rows.length}" ${off} oninput="setRows(this)"></label>
+ <label>Tanaman per polybag<select ${off} onchange="form0.slots=+this.value+1;preview()">${options(['1 (A)','2 (A, B)','3 (A–C)','4 (A–D)'],form0.slots-1)}</select></label></div>
+ <div class="grid"><label>Polybag per baris<input id="allN" type="number" inputmode="numeric" min="1" max="300" value="${form0.rows[0]}" ${off}></label><button type="button" class="fillrow" ${off} onclick="setAll()">Terapkan ke semua baris</button></div></section>
+ <details ${same?'':'open'}><summary>Polybag tiap baris<small>bila panjang baris berbeda</small></summary><div class="in"><div class="grid rowsn" id="rowsN">${rowInputs(lock)}</div></div></details></div>
+ <h3 id="total" role="status"></h3><div class="map"><canvas></canvas></div><small>Pratinjau sama seperti peta Scouting: polybag 001 di sisi pintu (kanan), B1 di bawah.</small>
+ ${btn('Simpan GH','saveGh()','primary')}${editing>=0&&configs.length>1?btn('Hapus GH ini','removeGh()','danger'):''}`
  preview()
 }
-function addRow(i){
- let n=1
- while(draft.beds.flat().some(r=>r.id==='R'+pad(n)))n++
- draft.beds[i].push({id:'R'+pad(n),n:30,pitch:14,offset:0,reverse:false});openBed=i;builder()
+function setRows(el){
+ let n=+el.value
+ if(!el.validity.valid||!n)return preview()
+ let last=form0.rows.at(-1)||40
+ form0.rows=Array.from({length:n},(_,i)=>form0.rows[i]??last)
+ $('#rowsN').innerHTML=rowInputs(false);preview()
 }
+function setAll(){
+ let el=$('#allN'),n=+el.value
+ if(!el.validity.valid||!n)return toast('Isi polybag per baris 1–300')
+ form0.rows=form0.rows.map(()=>n);$('#rowsN').innerHTML=rowInputs(false);preview()
+}
+const nameTaken=name=>configs.some((c,i)=>i!==editing&&c.name.trim().toLowerCase()===name.toLowerCase())
 function preview(){
- let rows=draft.beds.flat(),ids=rows.map(r=>r.id.toUpperCase()),bags=rows.reduce((a,r)=>a+r.n,0)
- let err=Array.from(document.querySelectorAll('#editor input')).some(e=>!e.validity.valid||!e.value.trim())?'Lengkapi isian dan periksa batas angka.':new Set(ids).size!==ids.length?'ID baris harus unik.':bags*draft.slots>20000?'Batas pratinjau 20.000 tanaman.':''
- $('#total').textContent=err||rows.length+' baris · '+bags+' polybag · '+bags*draft.slots+' tanaman'
+ let name=form0.name.trim(),bags=form0.rows.reduce((a,n)=>a+n,0),plants=bags*form0.slots
+ let err=Array.from(document.querySelectorAll('#editor input:not([disabled])')).some(e=>!e.validity.valid)?'Lengkapi isian dan periksa batas angka.':!name?'Nama GH wajib diisi.':nameTaken(name)?'Nama GH sudah dipakai.':plants>20000?'Maksimal 20.000 tanaman per GH.':''
+ $('#total').textContent=err||form0.rows.length+' baris · '+bags+' polybag · '+plants.toLocaleString('id-ID')+' tanaman'
  $('#total').className=err?'err':''
  $('#app .map').hidden=!!err
- if(!err)mountMap(geometry(draft),null,'preview',draft)
+ if(!err){let c=makeGh(name,form0.rows,form0.slots,'PREVIEW','');mountMap(geometry(c),null,'preview',c)}
  return !err
 }
-function saveDraft(){
+function newId(){let id;do id='GH-'+Date.now().toString(36).slice(-4).toUpperCase()+Math.floor(Math.random()*36).toString(36).toUpperCase();while(configs.some(c=>c.id===id));return id}
+function saveGh(){
  if(!preview()){$('#total').scrollIntoView({block:'center'});return toast($('#total').textContent)}
- let next=[...drafts,{...structuredClone(draft),id:'draft-'+Date.now()}]
- if(write('petakDrafts',next)){drafts=next;builder();toast('Draf tersimpan')}
+ let i=editing,name=form0.name.trim(),old=configs[i],list=configs.slice(),c
+ if(i>=0&&locked(i))c={...old,name}
+ else{let id=old?.id||newId();c=makeGh(name,form0.rows.slice(),form0.slots,id,old?.store||'petak-'+id)}
+ if(i<0)list.push(c);else list[i]=c
+ let k=i<0?list.length-1:i,g=geometry(c),relayout=!(i>=0&&locked(i))
+ // GH tanpa catatan: sesi dibuat ulang mengikuti denah baru (tanggal sesi pertama tetap)
+ let data=relayout?[session(g,old?db[i][0].date:today())]:db[i]
+ if(relayout&&!write(c.store,data))return
+ if(!write('petakGH',list))return
+ configs=list;maps[k]=g;db[k]=data
+ log(i<0?'tambah gh':'ubah gh',c.id);editing=null
+ toast(i<0?'GH ditambahkan · '+name:'GH tersimpan · '+name)
+ pick(k,i<0?0:3)
+}
+function removeGh(){
+ let i=editing,c=configs[i]
+ ask('Hapus '+esc(c.name)+'?','GH ini beserta semua sesi dan catatannya akan dihapus dari HP ini. Unduh CSV dulu bila perlu. Tindakan ini tidak bisa dibatalkan.','Hapus GH',()=>{
+  let list=configs.filter((v,k)=>k!==i)
+  if(!write('petakGH',list))return
+  drop(c.store);configs=list;maps.splice(i,1);db.splice(i,1)
+  gh=Math.min(gh>i?gh-1:gh,configs.length-1)
+  log('hapus gh',c.id);editing=null;toast('GH dihapus · '+c.name)
+  pick(gh,3)
+ },'danger')
+}
+function builder(){
+ if(!tab){diseaseSettings();return}
+ if(editing!==null&&!configs[editing]&&editing!==-1)editing=null
+ if(editing===null)ghList();else ghEditor()
 }

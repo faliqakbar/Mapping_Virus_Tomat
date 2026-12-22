@@ -15,6 +15,7 @@ function write(k,v){
  try{localStorage.setItem(k,JSON.stringify(v));$('#local').textContent='● Tersimpan lokal';return true}
  catch{$('#local').textContent='⚠ Gagal menyimpan';toast('Gagal menyimpan. Periksa ruang dan izin browser.');return false}
 }
+function drop(k){try{localStorage.removeItem(k)}catch{}}
 // Mulai bersih: data lama (demo SIM-01/SIM-02, sesi, log, draf, daftar penyakit) dihapus sekali di tiap HP
 const dataVersion=3
 if(read('petakVersion',0)<dataVersion){
@@ -25,9 +26,9 @@ diseases=read('petakDiseases',diseases)
 // Urutan tampil: penyakit aktif, "Lainnya" paling bawah
 const order=()=>diseases.map((d,i)=>i).filter(i=>diseases[i].active).sort((a,b)=>diseases[a].note-diseases[b].note||a-b)
 const short=n=>n.replace(/\s*\(.*\)\s*$/,'')||n,longName=n=>(n.match(/\((.*)\)\s*$/)||[])[1]
-// Satu GH dengan metode Manual Zoom Mapping; sesi pertama kosong, bertanggal hari ini
-let configs=[master()],maps=configs.map(geometry),db=maps.map((g,i)=>read('petak'+i,[session(g,today())]))
-let gh=0,page=0,week=0,filter=-1,selected=null,quick=false
+// Semua GH memakai Manual Zoom Mapping; tiap GH punya kunci penyimpanan sendiri, sesi pertama kosong bertanggal hari dibuat
+let configs=read('petakGH',[master()]),maps=configs.map(geometry),db=configs.map((c,i)=>read(c.store,[session(maps[i],today())]))
+let gh=Math.min(configs.length-1,Math.max(0,+read('petakNow',0)||0)),page=0,week=0,filter=-1,selected=null,quick=false
 const current=()=>db[gh].at(-1),geo=()=>maps[gh]
 const used=i=>db.some(list=>list.some(s=>Object.values(s.obs).some(o=>o.d.includes(i))))
 // Latar tombol dan kotak warna: satu warna, atau bergaris bila beberapa penyakit
@@ -60,17 +61,19 @@ function csv(){
 function downloadCsv(){download(configs[gh].id+'-'+current().date+'.csv',csv(),'text/csv');toast('CSV diunduh · semua sesi '+configs[gh].name)}
 // Riwayat browser: tombol Kembali HP berpindah halaman, bukan keluar aplikasi
 function remember(){
- let old=history.state,now={page}
- history[old&&old.page!==page?'pushState':'replaceState'](now,'')
+ let old=history.state,now={page,gh}
+ history[old&&(old.page!==page||old.gh!==gh)?'pushState':'replaceState'](now,'')
 }
 function restore(state){
- page=Math.min(3,Math.max(0,+state?.page||0));gh=0
+ page=Math.min(3,Math.max(0,+state?.page||0));if(state&&configs[state.gh])gh=state.gh
  filter=-1;week=db[gh].length-1;$('output').hidden=true
  if(dlg.open)dlg.close()
  render()
 }
 window.onpopstate=e=>{restore(e.state);window.scrollTo(0,0)}
 function boot(){restore(history.state);remember()}
+// Pindah GH lalu buka halaman n; GH terakhir diingat saat aplikasi dibuka lagi
+function pick(i,n=page){gh=i;write('petakNow',i);go(n)}
 function go(n){
  page=n;filter=-1;week=db[gh].length-1;$('output').hidden=true
  remember();log('menu',n);render();window.scrollTo(0,0)
@@ -95,17 +98,20 @@ function tapPlant(i){
  else panel(i)
 }
 function home(){
- let c=configs[gh],g=geo(),s=current(),t=stats(s,null,g.plants),left=t.count[0]
+ let all=configs.map((c,i)=>stats(db[i].at(-1),null,maps[i].plants)),left=all.reduce((a,t)=>a+t.count[0],0)
  return `<div class="hero"><svg viewBox="0 0 150 110" aria-hidden="true"><path d="M12 104V50L75 12l63 38v54zM12 50h126M75 12v38M43 31v19M107 31v19"/><path d="M42 104V74M75 104V66M108 104V74M42 88c-10 0-13-6-13-12 9 0 13 5 13 12M75 84c10 0 14-6 14-13-10 0-14 6-14 13M108 88c-10 0-13-6-13-12 9 0 13 5 13 12"/><g><circle cx="50" cy="84" r="5"/><circle cx="67" cy="77" r="5"/><circle cx="83" cy="92" r="5"/><circle cx="116" cy="84" r="5"/></g></svg>
- <small>Scouting penyakit tomat</small><h1>${left?left.toLocaleString('id-ID')+' tanaman<br>belum diperiksa':'Semua tanaman<br>sudah diperiksa'}</h1></div><div class="cards">
- <section><div class="line"><div><h2>${esc(c.name)}</h2><small>${methods[1]}</small></div><span class="tag">${esc(sessionName(s))}</span></div>
+ <small>Scouting penyakit tomat${configs.length>1?' · '+configs.length+' GH':''}</small><h1>${left?left.toLocaleString('id-ID')+' tanaman<br>belum diperiksa':'Semua tanaman<br>sudah diperiksa'}</h1></div><div class="cards">`+configs.map((c,i)=>{
+ let t=all[i],g=maps[i]
+ return `<section><div class="line"><div><h2>${esc(c.name)}</h2><small>${methods[1]}</small></div><span class="tag">${esc(sessionName(db[i].at(-1)))}</span></div>
  <div class="tiles">${tile(pct(t.done,t.target),'Diperiksa')+tile(t.count[2],'Bergejala',t.count[2]?'bad':'')+tile(t.count[0],'Belum')}</div>
  <progress aria-label="Progres pemeriksaan" max="${t.target||1}" value="${t.done}"></progress>
- <div class="line fill">${btn('Laporan','go(2)')}${btn((t.done?'Lanjut':'Mulai')+' scouting ›','go(1)','primary')}</div>
- <small>${g.rows.length} baris · ${g.plants.length/c.slots} polybag · ${g.plants.length.toLocaleString('id-ID')} tanaman</small></section></div>`+
+ <div class="line fill">${btn('Laporan','pick('+i+',2)')}${btn((t.done?'Lanjut':'Mulai')+' scouting ›','pick('+i+',1)','primary')}</div>
+ <small>${g.rows.length} baris · ${g.plants.length/c.slots} polybag · ${g.plants.length.toLocaleString('id-ID')} tanaman</small></section>`
+ }).join('')+'</div>'+btn('+ Tambah GH','editGh(-1)')+
  btn('Unduh log pengujian (JSON)','downloadLog()','quiet')+'<small class="center">Data tersimpan di browser HP ini saja.<br>Versi '+appVersion()+'</small>'
 }
-const topbar=()=>`<div class="line"><div><h2>${esc(configs[gh].name)}</h2><small>${esc(sessionName(current()))}</small></div><button class="icon" aria-label="Kelola sesi" onclick="menu()">⋮</button></div>`
+// Lebih dari satu GH: pilih lewat daftar di atas halaman Scouting dan Laporan
+const topbar=()=>`<div class="line"><div class="ghpick">${configs.length>1?`<select aria-label="Pilih GH" onchange="pick(+this.value)">${options(configs.map(c=>c.name),gh)}</select>`:`<h2>${esc(configs[gh].name)}</h2>`}<small>${esc(sessionName(current()))}</small></div><button class="icon" aria-label="Kelola sesi" onclick="menu()">⋮</button></div>`
 function render(){
  $('nav').innerHTML=['GH','Scouting','Laporan','Pengaturan'].map((n,i)=>btn(`<span><svg viewBox="0 0 24 24" aria-hidden="true">${icons[i]}</svg></span>${n}`,'go('+i+')',page===i?'active':'')).join('')
  app.className=page===1?'full':''
@@ -128,7 +134,7 @@ function ask(title,text,yes,action,cls='primary'){
  $('dialog [name=yes]').onclick=()=>{dlg.close();action()}
 }
 function commit(next){
- if(!write('petak'+gh,next))return false
+ if(!write(configs[gh].store,next))return false
  db[gh]=next;return true
 }
 function resetData(){
