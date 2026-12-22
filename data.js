@@ -38,7 +38,7 @@ function geometry(c){
   x+=c.gap-space
   return {bed,x:start,width,length}
  })
- return {beds,rows,plants,h,width:x-c.gap+margin,height:h+120,base:h+60,cell}
+ return {beds,rows,plants,h,width:x-c.gap+margin,height:h+180,base:h+90,cell}
 }
 function session(g,date,prev){
  let obs={},targets=[]
