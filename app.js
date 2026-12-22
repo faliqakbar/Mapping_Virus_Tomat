@@ -54,7 +54,7 @@ function csv(){
  let lines=[['sesi','tanggal','gh','siklus','baris','polybag','tanaman','status','gejala','catatan','alasan_eradikasi','tanggal_eradikasi','terbawa_sesi_lalu','diperbarui']]
  for(let s of db[gh])for(let p of geo().plants){
   let o=s.obs[p.id]
-  lines.push([s.id,s.date,configs[gh].id,configs[gh].cycle,rowName(p.row),p.j,p.slot,labels[o?.s||0],(o?.d||[]).map(i=>diseases[i].name).join('; '),o?.note,o?.reason,o?.removed,o?.carried?'ya':'tidak',o?.updated])
+  lines.push([s.id,s.date,configs[gh].id,configs[gh].cycle,rowName(p.row),p.j,p.slot,labels[o?.s||0],(o?.d||[]).map(i=>diseases[i].name).join('; '),o?.note,o?.reason,o?.removed,o?.carried||o?.kept?'ya':'tidak',o?.updated])
  }
  return lines.map(l=>l.map(cell).join(',')).join('\n')+'\n'
 }
@@ -86,8 +86,10 @@ const icons=['<path d="M4 20V10l8-6 8 6v10zM4 11h16M12 4v16"/>','<path d="M4 4h6
 function progress(t){
  return `<div class="line"><b>${t.done} / ${t.target} diperiksa</b><strong>${pct(t.done,t.target)}</strong></div><progress aria-label="Progres pemeriksaan" max="${t.target||1}" value="${t.done}"></progress><small><span class="${t.count[2]?'hot':''}">${t.count[2]} bergejala</span> · ${t.count[0]} belum diperiksa</small>`
 }
-function mini(t){
- return `<div class="line"><span><b>${t.done}/${t.target}</b> diperiksa · <span class="${t.count[2]?'hot':''}">${t.count[2]} bergejala</span></span><strong>${pct(t.done,t.target)}</strong></div><progress aria-label="Progres pemeriksaan" max="${t.target||1}" value="${t.done}"></progress>`
+// Sejak sesi 2: hasil sesi lalu sudah terisi, jadi tampilkan juga berapa yang sudah diperbarui di sesi ini
+function mini(t,s=current()){
+ return `<div class="line"><span><b>${t.done}/${t.target}</b> ${s.previous?'terisi':'diperiksa'} · <span class="${t.count[2]?'hot':''}">${t.count[2]} bergejala</span></span><strong>${pct(t.done,t.target)}</strong></div><progress aria-label="Progres pemeriksaan" max="${t.target||1}" value="${t.done}"></progress>`+
+ (s.previous?`<small class="kept">${t.touched.toLocaleString('id-ID')} tanaman diperbarui di sesi ini · sisanya terbawa dari sesi lalu</small>`:'')
 }
 const tile=(n,l,cls='')=>`<div class="${cls}"><b>${n}</b><small>${l}</small></div>`
 const quickSwitch=()=>`<label class="quick"><span>⚡ <b>Catat cepat</b><span class="more"> · ketuk = tanpa gejala</span></span><input type="checkbox" role="switch" ${quick?'checked':''} onchange="setQuick(this.checked)"></label>`
@@ -141,7 +143,7 @@ function resetData(){
  ask('Hapus semua data?','Semua sesi dan catatan tanaman di '+esc(configs[gh].name)+' akan dihapus, lalu dimulai lagi dari Sesi 1 tanggal hari ini. Unduh CSV dulu bila perlu. Tindakan ini tidak bisa dibatalkan.','Hapus semua',()=>{if(commit([session(geo(),today())])){log('hapus data');go(1);toast('Data dihapus · Sesi 1 dimulai')}},'danger')
 }
 function newSession(){
- sheet(`<h2>Sesi baru</h2><p>Riwayat akan dikunci. Eradikasi dan posisi kosong dipertahankan.</p><label>Tanggal<input type="date" required min="${current().date}" value="${[today(),current().date].sort().at(-1)}"></label><div class="foot"><button type="button" onclick="dlg.close()">Batal</button><button class="primary">Mulai</button></div>`)
+ sheet(`<h2>Sesi baru</h2><p>${esc(sessionName(current()))} akan dikunci dan tidak bisa diubah lagi. Semua hasilnya terbawa ke sesi baru: ubah hanya tanaman yang kondisinya berubah. Eradikasi dan posisi kosong tetap terkunci.</p><label>Tanggal<input type="date" required min="${current().date}" value="${[today(),current().date].sort().at(-1)}"></label><div class="foot"><button type="button" onclick="dlg.close()">Batal</button><button class="primary">Mulai</button></div>`)
  dlg.querySelector('form').onsubmit=e=>{
   e.preventDefault()
   if(commit([...db[gh],session(geo(),$('dialog input').value,current())])){dlg.close();go(1)}
@@ -172,7 +174,7 @@ function panel(i){
  let head=`<div class="line"><div><h2>${rowName(p.row)} · ${pad(p.j,3)} · ${p.slot}</h2><small>${configs[gh].name} · Siklus ${configs[gh].cycle}<br>${shortDate(s.date)}</small></div><button type="button" class="icon" aria-label="Tutup" onclick="dlg.close()">✕</button></div>`
  if(old?.carried)sheet(head+'<p>Posisi ini sudah '+labels[old.s].toLowerCase()+' pada sesi sebelumnya.</p><div class="foot">'+btn('Tutup','dlg.close()')+'</div>')
  else{
- sheet(`${head}<small>Pemeriksaan lalu: <b>${describe(a)}</b></small>
+ sheet(`${head}${old?.kept?'<p class="kept-note">Terbawa dari Sesi '+old.kept+'. Simpan bila kondisinya masih sama, atau ubah sesuai kondisi sekarang.</p>':''}<small>Pemeriksaan lalu: <b>${describe(a)}</b></small>
  <fieldset id="symptoms"><legend>Centang penyakit yang terlihat</legend><div class="opts">${[...order(),...(old?.d||[]).filter(k=>!diseases[k].active)].map(k=>{let d=diseases[k],more=longName(d.name);return `<label class="opt many"><input type="checkbox" value="${k}" ${old?.d.includes(k)?'checked':''}><i style="${paint([k])}"></i><span><b>${esc(short(d.name))}</b>${more?'<small>'+esc(more)+'</small>':''}</span></label>`}).join('')}</div></fieldset>
  <label>Catatan<textarea name="note" rows="2">${esc(old?.note)}</textarea></label>
  <fieldset><legend>Kondisi tanaman</legend><div class="opts three">${[[0,'Ada'],[3,'Eradikasi'],[4,'Kosong']].map(([k,l])=>`<label class="opt"><input type="radio" name="kind" value="${k}" ${(old?.s>=3?old.s:0)===k?'checked':''}>${l}</label>`).join('')}</div></fieldset>

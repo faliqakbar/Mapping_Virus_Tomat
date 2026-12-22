@@ -45,24 +45,29 @@ function geometry(c){
  })
  return {beds,rows,plants,h,width:x-c.gap+margin,height:h+180,base:h+90,cell}
 }
+// Sesi baru membawa semua hasil sesi lalu. Eradikasi/kosong terkunci di luar target;
+// tanpa gejala/bergejala ikut sebagai "terbawa" (kept = nomor sesi asal) dan bisa diubah bila kondisinya berubah.
 function session(g,date,prev){
  let obs={},targets=[]
  for(let p of g.plants){
   let o=prev?.obs[p.id]
   if(o?.s>=3)obs[p.id]={...o,carried:true}
-  else targets.push(p.id)
+  else{
+   if(o?.s)obs[p.id]={...o,kept:o.kept||prev.id}
+   targets.push(p.id)
+  }
  }
  return {id:prev?prev.id+1:1,date,previous:prev?.id,targets,obs,history:[]}
 }
 function stats(s,prev,plants,f=-1){
- let t={count:[0,0,0,0,0],target:0,done:0,cases:0,fresh:0,continued:0,gone:0,removed:0,first:0}
+ let t={count:[0,0,0,0,0],target:0,done:0,touched:0,cases:0,fresh:0,continued:0,gone:0,removed:0,first:0}
  let ids=new Set(s.targets)
  const has=o=>o?.s===2&&(f<0||o.d.includes(f))
  const live=o=>o?.s===1||o?.s===2
  for(let {id} of plants){
   let o=s.obs[id],a=prev?.obs[id]
   t.count[o?.s||0]++
-  if(ids.has(id)){t.target++;if(o?.s)t.done++}
+  if(ids.has(id)){t.target++;if(o?.s)t.done++;if(o?.s&&!o.kept)t.touched++}
   if(has(o)){t.cases++;t[!live(a)?'first':has(a)?'continued':'fresh']++}
   if(has(a)&&live(o)&&!has(o))t.gone++
   if(o?.s===3&&live(a))t.removed++

@@ -209,3 +209,5 @@ main.whole .legend{order:1}main.whole .zoom{order:2}
 .ghpick{min-width:0;flex:1}.ghpick select{font-weight:700;font-size:16px}
 .line.start{justify-content:flex-start;gap:12px}
 .stepper{gap:8px;margin-top:-4px}.stepper input{flex:1;min-width:0;text-align:center;font-weight:700}
+.kept{display:block;margin-top:4px}.kept-note{margin:0;padding:9px 11px;border-radius:10px;background:#e8f1ff;font-size:13.5px}
+main.full:has(.kept) .map{height:max(320px,calc(100dvh - 352px))}
