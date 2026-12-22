@@ -148,3 +148,70 @@ function mountMap(g,source,mode,c=configs[gh]){
   if(i>=0)tapPlant(i)
  }
 }
+
+// ===== Peta laporan format RStudio: baris tegak, polybag mendatar, 001 di sisi pintu (kanan) =====
+const rStatus={s0:['Belum diperiksa','#e4e9e7'],s1:['Sehat','#ffffff'],s3:['Eradikasi','#a3a3a3'],s4:['Kosong','#ffffff'],other:['Penyakit lain','#f2c4c4']}
+function rKey(o){
+ let k=o?.s||0
+ if(k!==2)return 's'+k
+ if(filter>=0)return o.d.includes(filter)?'d'+filter:'other'
+ return 'd'+[...o.d].sort((a,b)=>a-b).join('+')
+}
+function rStyle(key){
+ if(rStatus[key])return {label:rStatus[key][0],colors:[rStatus[key][1]]}
+ let d=key.slice(1).split('+').map(Number)
+ return {label:d.map(i=>short(diseases[i].name)).join(' + '),colors:d.map(i=>diseases[i].color),d}
+}
+// Kategori eksklusif per tanaman, urut seperti legenda R: sehat, penyakit terbanyak, lalu status lain
+function rCats(s,g){
+ let n={}
+ for(let p of g.plants){let k=rKey(s.obs[p.id]);n[k]=(n[k]||0)+1}
+ const rank=k=>k==='s1'?0:k[0]==='d'?1:k==='other'?2:k==='s3'?3:k==='s4'?4:5
+ return Object.keys(n).sort((a,b)=>rank(a)-rank(b)||n[b]-n[a]).map(k=>({key:k,n:n[k],...rStyle(k)}))
+}
+function drawR(s,g,title){
+ const el=$('#rmap'),cw=22,rh=30,gap=3,bedGap=12,L=54,R=54,T=50,slots=configs[gh].slots
+ const maxN=Math.max(...g.rows.map(r=>r.n)),total=g.plants.length,cats=rCats(s,g)
+ const W=L+maxN*cw+R,colW=270,cols=Math.max(1,Math.floor((W-40)/colW))
+ let bodyH=g.rows.reduce((a,r,i)=>a+rh+gap+(i&&r.bed!==g.rows[i-1].bed?bedGap:0),0)
+ const H=T+bodyH+44+28+Math.ceil(cats.length/cols)*22+12,ratio=2
+ el.width=W*ratio;el.height=H*ratio;el.style.width=W+'px';el.style.height=H+'px'
+ const ctx=el.getContext('2d');ctx.setTransform(ratio,0,0,ratio,0,0)
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
+ const text=(t,x,y,size,align='center',color='#222',weight='')=>{ctx.font=weight+' '+size+'px Arial';ctx.textAlign=align;ctx.fillStyle=color;ctx.fillText(t,x,y)}
+ const fill=(x,y,w,h,colors)=>colors.forEach((c,i)=>{ctx.fillStyle=c;ctx.fillRect(x+i*w/colors.length,y,w/colors.length,h)})
+ ctx.font='bold 17px Arial';let door=ctx.measureText('PINTU').width
+ text(title,W-R-door-22,30,15,'right','#16332a','bold')
+ text('PINTU',W-R,30,17,'right','#2f5d0a','bold')
+ // R01 di bawah: gambar dari baris terakhir di atas
+ let y=T
+ for(let i=g.rows.length-1;i>=0;i--){
+  let r=g.rows[i]
+  for(let j=1;j<=r.n;j++){
+   let pos=r.reverse?r.n-j+1:j,x=L+(maxN-pos)*cw,items=r.items.slice((j-1)*slots,j*slots)
+   items.forEach((p,k)=>{
+    let o=s.obs[p.id],st=rStyle(rKey(o)),hy=y+k*rh/slots
+    fill(x,hy,cw,rh/slots,st.colors)
+    if(o?.s===3){ctx.strokeStyle='#333';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x+6,hy+3);ctx.lineTo(x+cw-6,hy+rh/slots-3);ctx.moveTo(x+cw-6,hy+3);ctx.lineTo(x+6,hy+rh/slots-3);ctx.stroke()}
+    if(o?.s===4){ctx.strokeStyle='#888';ctx.setLineDash([2,2]);ctx.strokeRect(x+3,hy+2,cw-6,rh/slots-4);ctx.setLineDash([])}
+   })
+   ctx.strokeStyle='#8c8c8c';ctx.lineWidth=.7;ctx.strokeRect(x+.35,y+.35,cw-.7,rh-.7)
+   ctx.font='8px Arial';ctx.textAlign='center';ctx.lineWidth=2.5;ctx.strokeStyle='#ffffffd0';ctx.strokeText(j,x+cw/2,y+rh/2+3);ctx.fillStyle='#333';ctx.fillText(j,x+cw/2,y+rh/2+3)
+  }
+  text(r.id+' -',L-6,y+rh/2+4,11,'right');text('- '+r.id,W-R+6,y+rh/2+4,11,'left')
+  y+=rh+gap+(i&&r.bed!==g.rows[i-1].bed?bedGap:0)
+ }
+ text('Nomor Polybag',L+maxN*cw/2,y+18,12,'center','#222','bold')
+ ctx.save();ctx.translate(14,T+bodyH/2);ctx.rotate(-Math.PI/2);text('Nomor Baris',0,0,12,'center','#222','bold');ctx.restore()
+ y+=46;text('Status tanaman',W/2,y,13,'center','#222','bold');y+=12
+ const left=(W-cols*colW)/2
+ cats.forEach((c,i)=>{
+  let x=left+(i%cols)*colW,yy=y+Math.floor(i/cols)*22
+  fill(x,yy,15,15,c.colors);ctx.strokeStyle='#555';ctx.lineWidth=.8;ctx.strokeRect(x,yy,15,15)
+  text(c.label+' — '+c.n+' tanaman ('+(100*c.n/total).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+'%)',x+21,yy+12,11.5,'left')
+ })
+}
+function downloadR(){
+ let name=configs[gh].name+' '+sessionName(db[gh][week],week).replace(/[^\w\- ]+/g,'')+'.png'
+ $('#rmap').toBlob(b=>{download(name,b,'image/png');toast('Gambar diunduh')})
+}

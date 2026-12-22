@@ -248,13 +248,22 @@ function report(s,g){
  ${a?`<small>Periode lalu ${a.cases} · ${a.inc}<br>Perubahan ${diff(t.cases,a.cases)} · ${a.exam&&t.exam?(100*(t.cases/t.exam-a.cases/a.exam)).toFixed(1)+' poin persentase':'N/A'}</small>
  <div class="tiles">${tile(t.fresh,'Kasus baru')+tile(t.continued,'Berlanjut')+tile(t.gone,'Tidak lagi teramati')+tile(t.first,'Temuan pertama')+tile(t.removed,'Eradikasi baru')+tile(cumulative.size,'Kumulatif, semua gejala')}</div>`:'<small>Periode pertama · kumulatif bergejala '+cumulative.size+'</small>'}</section>
  ${t.done<t.target||a&&a.done<a.target?'<p class="warn">⚠ Pemeriksaan belum lengkap. Hasil antarperiode belum setara.</p>':''}
- <h3>Peta</h3>`+mapHTML(false,s)+
+ <h3>Peta status</h3><div class="rwrap"><canvas id="rmap"></canvas></div><small>Geser ke samping untuk melihat seluruh GH. Polybag 001 di sisi pintu (kanan), R01 di bawah.</small>${btn('Unduh gambar peta (PNG)','downloadR()')}
+ <h3>Perubahan penyakit${prev?' dari '+sessionName(prev,week-1):''}</h3>${updates(s,prev,g,shown)}`+
  '<h3>Status tanaman</h3><section><div>'+progress(t)+'</div><div>'+[1,2,3,4,0].map(i=>`<div class="count"><span><i class="s${i}">${marks[i]}</i>${labels[i]}</span><b>${t.count[i]}</b></div>`).join('')+'</div><small>Posisi awal '+g.plants.length+' · Hidup '+(t.exam+t.count[0])+' · Hidup diperiksa '+t.exam+'</small></section>'+
- '<h3>Per gejala</h3>'+table(['Gejala','Lalu','Kini','Insidensi','Selisih'],shown.map(i=>{
- let x=stats(s,prev,g.plants,i),y=prev&&stats(prev,null,g.plants,i)
- return ['<i class="dot" style="'+paint([i])+'"></i>'+esc(short(diseases[i].name)),y?.cases??'—',x.cases,x.inc,diff(x.cases,y?.cases)]
- }))+'<h3>Per baris</h3>'+table(['Baris','Diperiksa','Kasus','Insidensi'],g.rows.map(r=>{let x=stats(s,prev,r.items,filter);return [r.id,x.done+'/'+x.target,x.cases,x.inc]}))+
+ '<h3>Per baris</h3>'+table(['Baris','Diperiksa','Kasus','Insidensi'],g.rows.map(r=>{let x=stats(s,prev,r.items,filter);return [r.id,x.done+'/'+x.target,x.cases,x.inc]}))+
  '<small>Satu tanaman dapat memiliki beberapa gejala. Perubahan kategori memakai pasangan pengamatan hidup yang valid. Gejala yang hilang tidak membuktikan bebas patogen.</small>'
  app.innerHTML+=btn('Unduh CSV untuk RStudio','downloadCsv()','primary')
- mountMap(g,s,'report')
+ let r=g.rows.length&&$('.rwrap');drawR(s,g,configs[gh].name+' · '+sessionName(s,week));r.scrollLeft=r.scrollWidth
+}
+// Daftar perubahan per penyakit: naik paling banyak di atas
+function updates(s,prev,g,shown){
+ let list=shown.map(i=>({i,x:stats(s,prev,g.plants,i),y:prev&&stats(prev,null,g.plants,i)})).filter(v=>v.x.cases||v.y?.cases)
+ if(!list.length)return '<p class="ok">✓ Tidak ada tanaman bergejala</p>'
+ list.sort((a,b)=>(b.x.cases-(b.y?.cases||0))-(a.x.cases-(a.y?.cases||0))||b.x.cases-a.x.cases)
+ return '<section class="upd">'+list.map(({i,x,y})=>{
+  let d=y?x.cases-y.cases:null,cls=d>0?'up':d<0?'down':'same'
+  let chip=d==null?'<span class="chip same">Periode pertama</span>':`<span class="chip ${cls}">${d>0?'▲ +':d<0?'▼ ':'= '}${d} (${relative(x.cases,y.cases)})</span>`
+  return `<div class="line"><div><b><i class="dot" style="${paint([i])}"></i>${esc(short(diseases[i].name))}</b><small>${y?'Lalu '+y.cases+' · ':''}${x.fresh} kasus baru · insidensi ${x.inc}</small></div><div class="num"><div class="big">${x.cases}</div>${chip}</div></div>`
+ }).join('')+'</section>'
 }
