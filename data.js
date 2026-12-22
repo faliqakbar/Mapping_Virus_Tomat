@@ -19,8 +19,10 @@ const pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'N/A'
 const relative=(a,b)=>b?pct(a-b,b):a?'kasus baru dari 0':'—'
 // GH baru: blocks = [{key,name,flip,rows:[polybag per baris]}]; satu polybag = 2 tanaman (A, B).
 // door = {side:'top'|'bottom'|'left'|'right'|'none', at:0–1 sepanjang sisi (kiri→kanan, atas→bawah)}
-function makeGh(name,blocks,slots,id,store,door={side:'top',at:1}){
- let c={...master(),id,name,store,slots,planting:today(),door,blocks:blocks.map(b=>({key:b.key,name:b.name.trim(),flip:!!b.flip,rows:b.rows.slice()}))}
+// look = {stack: blok bertumpuk atas–bawah, showNames: nama blok tampil di peta, title: judul peta laporan}
+function makeGh(name,blocks,slots,id,store,door={side:'top',at:1},look={}){
+ let c={...master(),id,name,store,slots,planting:today(),door,stack:!!look.stack,showNames:look.showNames!==false,title:(look.title||'').trim(),
+  blocks:blocks.map(b=>({key:b.key,name:b.name.trim(),flip:!!b.flip,rows:b.rows.slice()}))}
  delete c.beds;return c
 }
 function master(){
@@ -30,35 +32,48 @@ function master(){
 // GH lama (beds) dibaca sebagai satu blok tanpa nama dengan kunci kosong → ID baris tetap R01, R02, …
 const blocksOf=c=>c.blocks||[{key:'',name:'',flip:false,rows:c.beds.flat().map(r=>r.n)}]
 const doorOf=c=>c.door&&typeof c.door==='object'?c.door:{side:'top',at:1}
-// Blok berjajar mendatar pada peta (blok pertama paling kiri), baris sejajar antarblok, B1 di bawah.
-// Koordinat denah tegak: x = posisi baris, y = jarak dari sisi kanan peta mendatar.
+// Blok berjajar mendatar (blok pertama paling kiri) atau bertumpuk (blok pertama paling atas); B1 di bawah tiap blok.
+// Koordinat denah tegak: x = posisi baris (makin besar makin atas di peta), y = jarak dari sisi kanan peta mendatar.
 function geometry(c){
- const {margin,cell,space,slots}=c,w=slots*cell,pitch=14,bgap=40,B=blocksOf(c)
- const lens=B.map(b=>Math.max(1,...b.rows)*pitch),named=B.length>1||B.some(b=>b.name)
- const offs=B.map((b,i)=>lens.slice(i+1).reduce((a,l)=>a+l+bgap,0))
- const h=lens.reduce((a,l)=>a+l,0)+bgap*(B.length-1),nRows=Math.max(...B.map(b=>b.rows.length))
+ const {margin,cell,space,slots}=c,w=slots*cell,pitch=14,B=blocksOf(c),stack=!!c.stack&&B.length>1
+ const lens=B.map(b=>Math.max(1,...b.rows)*pitch),named=B.length>1||B.some(b=>b.name),show=named&&c.showNames!==false
+ let offs,h,xs=[],ext=[],span
+ if(stack){
+  // Semua blok rata pada sisi yang sama; blok bawah dibuat lebih dulu (x kecil)
+  h=Math.max(...lens);offs=B.map(()=>0)
+  let cur=margin,gapX=show?44:26
+  for(let bi=B.length-1;bi>=0;bi--){xs[bi]=cur;cur+=B[bi].rows.length*(w+space)-space;ext[bi]=cur;if(bi)cur+=gapX}
+  span=cur-margin
+ }else{
+  const bgap=40
+  offs=B.map((b,i)=>lens.slice(i+1).reduce((a,l)=>a+l+bgap,0))
+  h=lens.reduce((a,l)=>a+l,0)+bgap*(B.length-1)
+  B.forEach((b,bi)=>{xs[bi]=margin;ext[bi]=margin+b.rows.length*(w+space)-space})
+  span=Math.max(...B.map(b=>b.rows.length))*(w+space)-space
+ }
+ const L=bi=>stack?h:lens[bi]
  let plants=[],rows=[]
  const blocks=B.map((b,bi)=>{
+  let bn=named?b.name||String.fromCharCode(65+bi):''
   b.rows.forEach((n,k)=>{
-   let id=(b.key?b.key+'-':'')+'R'+pad(k+1),x=margin+k*(w+space),len=n*pitch,y0=b.flip?offs[bi]+lens[bi]-len:offs[bi]
-   let row={id,n,num:k+1,block:bi,blockKey:b.key,blockName:named?b.name||String.fromCharCode(65+bi):'',x,w,len,y0,items:[]}
+   let id=(b.key?b.key+'-':'')+'R'+pad(k+1),x=xs[bi]+k*(w+space),len=n*pitch,y0=b.flip?offs[bi]+L(bi)-len:offs[bi]
+   let row={id,n,num:k+1,block:bi,blockKey:b.key,blockName:bn,x,w,len,y0,items:[]}
    for(let j=1;j<=n;j++){
     const pos=c.id+'/'+id+'/P'+pad(j,3)
     for(let s=0;s<slots;s++){
      let slot=String.fromCharCode(65+s),key=pos+'/'+slot
-     let p={key,id:c.cycle+'/'+key+'/G1',pos,slot,row:id,block:bi,blockName:row.blockName,j,x:x+s*cell,y:b.flip?offs[bi]+lens[bi]-j*pitch:offs[bi]+(j-1)*pitch}
+     let p={key,id:c.cycle+'/'+key+'/G1',pos,slot,row:id,block:bi,blockName:bn,j,x:x+s*cell,y:b.flip?offs[bi]+L(bi)-j*pitch:offs[bi]+(j-1)*pitch}
      plants.push(p);row.items.push(p)
     }
    }
    rows.push(row)
   })
-  return {key:b.key,name:named?b.name||String.fromCharCode(65+bi):'',flip:!!b.flip,y0:offs[bi],len:lens[bi],maxN:Math.max(1,...b.rows),n:b.rows.length}
+  return {key:b.key,name:bn,flip:!!b.flip,y0:offs[bi],len:L(bi),maxN:Math.max(1,...b.rows),n:b.rows.length,x0:xs[bi],x1:ext[bi]}
  })
- // Ruang atas untuk nama blok pada peta Scouting
- const span=nRows*(w+space)-space,top=named?34:0
- return {blocks,rows,plants,h,nRows,named,rowsTop:margin+span,width:margin+span+margin+top,height:h+180,base:h+90,cell,door:doorOf(c)}
-}
-// Sesi baru membawa semua hasil sesi lalu. Eradikasi/kosong terkunci di luar target;
+ // Ruang atas untuk nama blok pertama pada peta Scouting
+ const top=show?34:0,nRows=Math.max(...B.map(b=>b.rows.length))
+ return {blocks,rows,plants,h,nRows,named,show,stack,rowsTop:margin+span,width:margin+span+margin+top,height:h+180,base:h+90,cell,door:doorOf(c)}
+}// Sesi baru membawa semua hasil sesi lalu. Eradikasi/kosong terkunci di luar target;
 // tanpa gejala/bergejala ikut sebagai "terbawa" (kept = nomor sesi asal) dan bisa diubah bila kondisinya berubah.
 function session(g,date,prev){
  let obs={},targets=[]
