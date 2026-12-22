@@ -66,7 +66,7 @@ function ghEditor(){
  <small>Setiap polybag berisi 2 tanaman: A dan B.</small></section>
  <details ${same?'':'open'}><summary>Polybag tiap baris<small>bila panjang baris berbeda</small></summary><div class="in"><div class="grid rowsn" id="rowsN">${rowInputs(lock)}</div></div></details></div>
  <h3 id="total" role="status"></h3><div class="map"><canvas></canvas></div><small>Pratinjau sama seperti peta Scouting: polybag 001 di sisi pintu (kanan), B1 di bawah.</small>
- ${btn('Simpan GH','saveGh()','primary')}${editing>=0&&configs.length>1?btn('Hapus GH ini','removeGh()','danger'):''}`
+ ${btn('Simpan GH','saveGh()','primary')}${editing>=0?configs.length>1?btn('Hapus GH ini','removeGh()','danger'):'<small class="center">GH terakhir tidak bisa dihapus. Tambah GH baru dulu, lalu hapus GH ini.</small>':''}`
  preview()
 }
 function setRows(el){
