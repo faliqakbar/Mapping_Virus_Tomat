@@ -218,3 +218,6 @@ main.full:has(.kept) .map{height:max(320px,calc(100dvh - 352px))}
 .recap thead th{background:#7f7f7f;color:#fff;font-weight:700}
 .recap tbody th{text-align:left;position:sticky;left:0;background:#fff;font-weight:600}
 .recap thead th:first-child{position:sticky;left:0;z-index:1;text-align:left}
+.blk>summary{font-size:16px}.blk .in>details{border-radius:12px;box-shadow:none}
+canvas.doordrag{touch-action:none;cursor:grab}
+.blk .in>details>.grid{padding:0 12px 12px}

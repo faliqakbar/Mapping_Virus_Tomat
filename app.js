@@ -51,10 +51,10 @@ const downloadLog=()=>download('petak-log.json',JSON.stringify(logs),'applicatio
 // Satu baris per tanaman per sesi, siap dibaca read.csv() di RStudio
 function csv(){
  const cell=v=>/[",\r\n]/.test(v=String(v??''))?'"'+v.replaceAll('"','""')+'"':v
- let lines=[['pengamatan','tanggal','gh','siklus','baris','polybag','tanaman','status','gejala','catatan','alasan_eradikasi','tanggal_eradikasi','terbawa_pengamatan_lalu','diperbarui']]
+ let lines=[['pengamatan','tanggal','gh','siklus','blok','baris','polybag','tanaman','status','gejala','catatan','alasan_eradikasi','tanggal_eradikasi','terbawa_pengamatan_lalu','diperbarui']]
  for(let s of db[gh])for(let p of geo().plants){
   let o=s.obs[p.id]
-  lines.push(['P'+s.id,s.date,configs[gh].id,configs[gh].cycle,rowName(p.row),p.j,p.slot,labels[o?.s||0],(o?.d||[]).map(i=>diseases[i].name).join('; '),o?.note,o?.reason,o?.removed,o?.carried||o?.kept?'ya':'tidak',o?.updated])
+  lines.push(['P'+s.id,s.date,configs[gh].id,configs[gh].cycle,p.blockName,rowName(p.row),p.j,p.slot,labels[o?.s||0],(o?.d||[]).map(i=>diseases[i].name).join('; '),o?.note,o?.reason,o?.removed,o?.carried||o?.kept?'ya':'tidak',o?.updated])
  }
  return lines.map(l=>l.map(cell).join(',')).join('\n')+'\n'
 }
@@ -161,7 +161,7 @@ function save(items,data){
  log('simpan',items.length===1?items[0].key:items.length)
  dlg.close();selected=null
  refresh()
- let what=items.length===1?rowName(items[0].row)+' · '+pad(items[0].j,3)+' · '+items[0].slot:items.length+' tanaman'
+ let what=items.length===1?place(items[0])+' · '+pad(items[0].j,3)+' · '+items[0].slot:items.length+' tanaman'
  toast('✓ '+what+' · '+labels[data.s],()=>{if(commit(before)){log('urungkan',what);refresh();toast('Dibatalkan · '+what)}})
  return true
 }
@@ -169,7 +169,7 @@ function describe(o){return labels[o?.s||0]+(o?.d.length?' · '+o.d.map(i=>esc(s
 function panel(i){
  let p=geo().plants[i],s=current(),old=s.obs[p.id],a=db[gh].at(-2)?.obs[p.id]
  selected=p;log('pilih',p.key);drawMap()
- let head=`<div class="line"><div><h2>${rowName(p.row)} · ${pad(p.j,3)} · ${p.slot}</h2><small>${configs[gh].name} · Siklus ${configs[gh].cycle}<br>${shortDate(s.date)}</small></div><button type="button" class="icon" aria-label="Tutup" onclick="dlg.close()">✕</button></div>`
+ let head=`<div class="line"><div><h2>${esc(place(p))} · ${pad(p.j,3)} · ${p.slot}</h2><small>${configs[gh].name} · Siklus ${configs[gh].cycle}<br>${shortDate(s.date)}</small></div><button type="button" class="icon" aria-label="Tutup" onclick="dlg.close()">✕</button></div>`
  if(old?.carried)sheet(head+'<p>Posisi ini sudah '+labels[old.s].toLowerCase()+' pada pengamatan sebelumnya.</p><div class="foot">'+btn('Tutup','dlg.close()')+'</div>')
  else{
  sheet(`${head}${old?.kept?'<p class="kept-note">Terbawa dari P'+old.kept+'. Simpan bila kondisinya masih sama, atau ubah sesuai kondisi sekarang.</p>':''}<small>Pemeriksaan lalu: <b>${describe(a)}</b></small>
@@ -213,11 +213,11 @@ function report(s,g){
  <section class="dark"><div class="line"><div><div class="big">${t.cases}</div><small>tanaman bergejala</small></div><div style="text-align:right"><div class="big">${t.inc}</div><small>insidensi</small></div></div>
  ${a?`<small>Pengamatan lalu ${a.cases} · ${a.inc}<br>Perubahan ${diff(t.cases,a.cases)} · ${a.exam&&t.exam?(100*(t.cases/t.exam-a.cases/a.exam)).toFixed(1)+' poin persentase':'N/A'}</small>
  <div class="tiles">${tile(t.fresh,'Kasus baru')+tile(t.continued,'Berlanjut')+tile(t.gone,'Tidak lagi teramati')+tile(t.first,'Temuan pertama')+tile(t.removed,'Eradikasi baru')+tile(cumulative.size,'Kumulatif, semua gejala')}</div>`:'<small>Pengamatan pertama · kumulatif bergejala '+cumulative.size+'</small>'}</section>
- <h3>Peta status</h3><div class="rwrap"><canvas id="rmap"></canvas></div><small>Geser ke samping untuk melihat seluruh GH. Polybag 001 di sisi pintu (kanan), B1 di bawah.</small>${btn('Unduh gambar peta (PNG)','downloadR()')}
+ <h3>Peta status</h3><div class="rwrap"><canvas id="rmap"></canvas></div><small>Geser ke samping untuk melihat seluruh GH. B1 di bawah; posisi pintu dan blok mengikuti Pengaturan → GH.</small>${btn('Unduh gambar peta (PNG)','downloadR()')}
  <h3>Rekap perkembangan penyakit</h3>${recapHTML()}<small>Jumlah tanaman dan persentase dari seluruh ${num(g.plants.length)} tanaman. Angka sebelum panah = perubahan dari pengamatan sebelumnya. Satu tanaman bisa terhitung di beberapa penyakit.</small>${btn('Unduh tabel rekap (PNG)','downloadRecap()')}
  <h3>Perubahan penyakit${prev?' dari '+sessionName(prev,week-1):''}</h3>${updates(s,prev,g,shown)}`+
  '<h3>Status tanaman</h3><section><div>'+progress(t)+'</div><div>'+[1,2,3,4].map(i=>`<div class="count"><span><i class="s${i}">${marks[i]}</i>${labels[i]}</span><b>${t.count[i]}</b></div>`).join('')+'</div><small>Total '+num(g.plants.length)+' posisi tanaman · hidup '+num(t.exam)+'. Tanaman yang tidak ditandai dihitung sehat.</small></section>'+
- '<h3>Per baris</h3>'+table(['Baris','Bergejala','Eradikasi','Insidensi'],g.rows.map(r=>{let x=stats(s,prev,r.items,filter);return [rowName(r.id),x.cases,x.count[3],x.inc]}))+
+ '<h3>Per baris</h3>'+table(['Baris','Bergejala','Eradikasi','Insidensi'],g.rows.map(r=>{let x=stats(s,prev,r.items,filter);return [esc((r.blockName?blockLabel(r.blockName)+' · ':'')+rowName(r.id)),x.cases,x.count[3],x.inc]}))+
  '<small>Satu tanaman dapat memiliki beberapa gejala. Perubahan kategori memakai pasangan pengamatan hidup yang valid. Gejala yang hilang tidak membuktikan bebas patogen.</small>'
  app.innerHTML+=btn('Unduh CSV untuk RStudio','downloadCsv()','primary')
  let r=g.rows.length&&$('.rwrap');drawR(s,g,configs[gh].name+' · '+sessionName(s,week),prev);r.scrollLeft=r.scrollWidth

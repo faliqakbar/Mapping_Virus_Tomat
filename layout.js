@@ -41,84 +41,135 @@ function diseaseSettings(){
 }
 // Pengaturan → GH: daftar GH, tambah, ubah, hapus. editing: null = daftar, -1 = GH baru, i = ubah GH ke-i
 let editing=null,form0=null
-const rowsOf=c=>c.beds.flat().map(r=>r.n)
-const maxRows=200,maxBags=500
+const maxRows=200,maxBags=500,sides=[['top','Atas'],['bottom','Bawah'],['left','Kiri'],['right','Kanan'],['none','Tidak ada']]
 const hasRecords=i=>i>=0&&db[i].some(s=>Object.keys(s.obs).length)
+const formBlock=b=>({key:b.key,name:b.name,flip:!!b.flip,rows:b.rows.slice(),keep:b.rows.slice()})
 function editGh(i){
  let c=configs[i]
  // Satu polybag selalu 2 tanaman (A dan B); keep menyimpan isian baris yang sempat dikurangi saat mengetik
- form0=c?{name:c.name,rows:rowsOf(c),slots:2}:{name:'GH '+(configs.length+1),rows:Array(12).fill(40),slots:2}
- form0.keep=form0.rows.slice()
+ form0=c?{name:c.name,slots:2,blocks:blocksOf(c).map(formBlock),door:{...doorOf(c)}}
+  :{name:'GH '+(configs.length+1),slots:2,blocks:[formBlock({key:'',name:'',rows:Array(12).fill(40)})],door:{side:'top',at:1}}
  editing=i;tab=1;go(3)
 }
 function ghList(){
  app.innerHTML=tabs()+'<div><h1>Daftar GH</h1><small>Semua GH memakai Manual Zoom Mapping. Tiap GH punya pengamatan dan catatan sendiri.</small></div><section>'+
- configs.map((c,i)=>{let g=maps[i];return `<div class="line"><div><b>${esc(c.name)}</b><small>${g.rows.length} baris · ${g.plants.length/c.slots} polybag · ${g.plants.length.toLocaleString('id-ID')} tanaman${hasRecords(i)?' · ada catatan':''}</small></div>${btn('Ubah','editGh('+i+')')}</div>`}).join('')+'</section>'+
+ configs.map((c,i)=>{let g=maps[i];return `<div class="line"><div><b>${esc(c.name)}</b><small>${g.blocks.length>1?g.blocks.length+' blok · ':''}${g.nRows} baris · ${num(g.plants.length/c.slots)} polybag · ${num(g.plants.length)} tanaman${hasRecords(i)?' · ada catatan':''}</small></div>${btn('Ubah','editGh('+i+')')}</div>`}).join('')+'</section>'+
  btn('+ Tambah GH','editGh(-1)','primary')
 }
-const rowInputs=()=>form0.rows.map((n,i)=>`<label>B${i+1}<input type="number" inputmode="numeric" required min="1" max="${maxBags}" value="${n}" oninput="form0.rows[${i}]=form0.keep[${i}]=+this.value;preview()"></label>`).join('')
+const rowInputs=bi=>form0.blocks[bi].rows.map((n,i)=>`<label>B${i+1}<input type="number" inputmode="numeric" required min="1" max="${maxBags}" value="${n}" oninput="setBag(${bi},${i},this)"></label>`).join('')
+const blockSum=b=>b.rows.length+' baris · '+num(b.rows.reduce((a,n)=>a+n,0))+' polybag'
+function blockHTML(b,bi){
+ let many=form0.blocks.length>1,same=b.rows.every(n=>n===b.rows[0])
+ return `<details class="blk" open><summary>${many||b.name?esc(blockLabel(b.name||'?')):'Baris dan polybag'}<small id="sum${bi}">${blockSum(b)}</small></summary><div class="in">
+ ${many||b.name?`<label>Nama blok<input maxlength="20" ${many?'required':''} value="${esc(b.name)}" placeholder="mis. A" oninput="form0.blocks[${bi}].name=this.value;preview()"></label>`:''}
+ <label>Jumlah baris</label><div class="line stepper"><button type="button" class="icon" aria-label="Kurangi satu baris" onclick="stepRows(${bi},-1)">−</button><input id="rowCount${bi}" aria-label="Jumlah baris" type="number" inputmode="numeric" required min="1" max="${maxRows}" value="${b.rows.length}" oninput="setRows(${bi},this)"><button type="button" class="icon" aria-label="Tambah satu baris" onclick="stepRows(${bi},1)">+</button></div>
+ <div class="grid"><label>Polybag per baris<input id="allN${bi}" type="number" inputmode="numeric" min="1" max="${maxBags}" value="${b.rows[0]}"></label><button type="button" class="fillrow" onclick="setAll(${bi})">Terapkan ke semua baris</button></div>
+ <label>Polybag 001 di sisi<select onchange="form0.blocks[${bi}].flip=this.value==='1';preview()">${options(['Kanan','Kiri'],b.flip?1:0)}</select></label>
+ <details ${same?'':'open'}><summary>Polybag tiap baris<small>bila panjang baris berbeda</small></summary><div class="grid rowsn" id="rowsN${bi}">${rowInputs(bi)}</div></details>
+ ${many?btn('Hapus blok ini','removeBlock('+bi+')','danger'):''}</div></details>`
+}
 function ghEditor(){
- let same=form0.rows.every(n=>n===form0.rows[0])
+ let d=form0.door
  app.innerHTML=tabs()+`<div class="line start"><button class="icon" aria-label="Kembali ke daftar GH" onclick="editing=null;builder()">‹</button><div><h1>${editing<0?'Tambah GH':'Ubah GH'}</h1><small>${editing<0?'Pengamatan P1 dimulai hari ini setelah disimpan.':esc(configs[editing].name)}</small></div></div>
- ${hasRecords(editing)?'<p class="warn">GH ini sudah punya catatan. Baris dan polybag bisa ditambah kapan saja; catatan lama tetap di tempatnya. Mengurangi hanya bisa untuk baris atau polybag yang belum punya catatan.</p>':''}
- <div id="editor"><section><label>Nama GH<input id="ghName" required maxlength="40" value="${esc(form0.name)}" oninput="form0.name=this.value;preview()"></label>
- <label>Jumlah baris</label><div class="line stepper"><button type="button" class="icon" aria-label="Kurangi satu baris" onclick="stepRows(-1)">−</button><input id="rowCount" aria-label="Jumlah baris" type="number" inputmode="numeric" required min="1" max="${maxRows}" value="${form0.rows.length}" oninput="setRows(this)"><button type="button" class="icon" aria-label="Tambah satu baris" onclick="stepRows(1)">+</button></div>
- <div class="grid"><label>Polybag per baris<input id="allN" type="number" inputmode="numeric" min="1" max="${maxBags}" value="${form0.rows[0]}"></label><button type="button" class="fillrow" onclick="setAll()">Terapkan ke semua baris</button></div>
- <small>Setiap polybag berisi 2 tanaman: A dan B. Maksimal ${maxRows} baris, ${maxBags} polybag per baris.</small></section>
- <details ${same?'':'open'}><summary>Polybag tiap baris<small>bila panjang baris berbeda</small></summary><div class="in"><div class="grid rowsn" id="rowsN">${rowInputs()}</div></div></details></div>
- <h3 id="total" role="status"></h3><div class="map"><canvas></canvas></div><small>Pratinjau sama seperti peta Scouting: polybag 001 di sisi pintu (kanan), B1 di bawah.</small>
+ ${hasRecords(editing)?'<p class="warn">GH ini sudah punya catatan. Baris, polybag dan blok bisa ditambah kapan saja; catatan lama tetap di tempatnya. Mengurangi hanya bisa untuk bagian yang belum punya catatan.</p>':''}
+ <div id="editor"><section><label>Nama GH<input id="ghName" required maxlength="40" value="${esc(form0.name)}" oninput="form0.name=this.value;preview()"></label><small>Setiap polybag berisi 2 tanaman: A dan B. Maksimal ${maxRows} baris, ${maxBags} polybag per baris.</small></section>
+ ${form0.blocks.map(blockHTML).join('')}
+ ${btn('+ Tambah blok','addBlock()')}
+ <section><b>Pintu</b><div class="grid"><label>Sisi<select id="doorSide" onchange="form0.door.side=this.value;doorUI()">${sides.map(([v,l])=>`<option value="${v}" ${d.side===v?'selected':''}>${l}</option>`).join('')}</select></label><label>Posisi<input id="doorAt" type="range" min="0" max="100" value="${Math.round(d.at*100)}" oninput="form0.door.at=this.value/100;preview()"></label></div><small id="doorHint"></small></section></div>
+ <h3 id="total" role="status"></h3><div class="map"><canvas class="doordrag"></canvas></div><small>Pratinjau sama seperti peta Scouting: B1 di bawah. Seret penanda PINTU ke sisi mana pun untuk memindahkannya.</small>
  ${btn('Simpan GH','saveGh()','primary')}${editing>=0?configs.length>1?btn('Hapus GH ini','removeGh()','danger'):'<small class="center">GH terakhir tidak bisa dihapus. Tambah GH baru dulu, lalu hapus GH ini.</small>':''}`
+ doorUI()
+}
+function doorUI(){
+ let none=form0.door.side==='none'
+ $('#doorAt').disabled=none
+ $('#doorHint').textContent=none?'GH ini tidak memakai pintu.':'Posisi di sepanjang sisi: '+(['left','right'].includes(form0.door.side)?'atas → bawah':'kiri → kanan')+'.'
  preview()
 }
-// Ubah jumlah baris tanpa membuang isian: baris yang sempat dikurangi kembali dengan angkanya semula
-function resize(n){
- let last=form0.keep.at(-1)||40
- form0.rows=Array.from({length:n},(_,i)=>form0.keep[i]??last)
- form0.keep=form0.rows.concat(form0.keep.slice(n))
- $('#rowsN').innerHTML=rowInputs();preview()
+// Seret di pratinjau: sisi terdekat dari titik sentuh menjadi sisi pintu
+function dragDoor(el){
+ let on=false
+ const move=e=>{
+  let b=mapBox,r=el.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top
+  if(!b||form0.door.side==='none')return
+  let dist={top:Math.abs(py-b.y0),bottom:Math.abs(py-b.y1),left:Math.abs(px-b.x0),right:Math.abs(px-b.x1)}
+  let side=Object.keys(dist).sort((a,c)=>dist[a]-dist[c])[0],v=side==='top'||side==='bottom'?(px-b.x0)/(b.x1-b.x0):(py-b.y0)/(b.y1-b.y0)
+  form0.door={side,at:Math.round(Math.max(0,Math.min(1,v))*100)/100}
+  $('#doorSide').value=side;$('#doorAt').value=Math.round(form0.door.at*100);$('#doorHint').textContent='Posisi di sepanjang sisi: '+(['left','right'].includes(side)?'atas → bawah':'kiri → kanan')+'.'
+  preview()
+ }
+ el.onpointerdown=e=>{on=true;el.setPointerCapture?.(e.pointerId);move(e)}
+ el.onpointermove=e=>{if(on)move(e)}
+ el.onpointerup=el.onpointercancel=()=>on=false
 }
-function setRows(el){
+function syncBlock(bi){$('#rowsN'+bi).innerHTML=rowInputs(bi);$('#sum'+bi).textContent=blockSum(form0.blocks[bi]);preview()}
+function setBag(bi,i,el){let b=form0.blocks[bi];b.rows[i]=b.keep[i]=+el.value;$('#sum'+bi).textContent=blockSum(b);preview()}
+// Ubah jumlah baris tanpa membuang isian: baris yang sempat dikurangi kembali dengan angkanya semula
+function resize(bi,n){
+ let b=form0.blocks[bi],last=b.keep.at(-1)||40
+ b.rows=Array.from({length:n},(_,i)=>b.keep[i]??last)
+ b.keep=b.rows.concat(b.keep.slice(n))
+ syncBlock(bi)
+}
+function setRows(bi,el){
  let n=+el.value
  if(!el.validity.valid||!n)return preview()
- resize(n)
+ resize(bi,n)
 }
-function stepRows(d){
- let n=Math.min(maxRows,Math.max(1,form0.rows.length+d))
- $('#rowCount').value=n;resize(n)
- if(d>0)$('#rowsN').lastElementChild?.scrollIntoView({block:'nearest'})
+function stepRows(bi,d){
+ let n=Math.min(maxRows,Math.max(1,form0.blocks[bi].rows.length+d))
+ $('#rowCount'+bi).value=n;resize(bi,n)
 }
-function setAll(){
- let el=$('#allN'),n=+el.value
+function setAll(bi){
+ let el=$('#allN'+bi),n=+el.value,b=form0.blocks[bi]
  if(!el.validity.valid||!n)return toast('Isi polybag per baris 1–'+maxBags)
- form0.rows=form0.rows.map(()=>n);form0.keep=form0.rows.slice();$('#rowsN').innerHTML=rowInputs();preview()
+ b.rows=b.rows.map(()=>n);b.keep=b.rows.slice();syncBlock(bi)
 }
+// Blok baru memakai jumlah baris blok terakhir; kunci blok dipakai di ID tanaman agar nama blok bebas diganti
+function addBlock(){
+ let B=form0.blocks,used=B.map(b=>b.key),k=2
+ while(used.includes('K'+k))k++
+ if(B.length===1&&!B[0].name.trim())B[0].name='A'
+ let letter=String.fromCharCode(65+B.length),last=B.at(-1)
+ B.push(formBlock({key:'K'+k,name:letter,rows:Array(last.rows.length).fill(last.rows[0]||40)}))
+ ghEditor();document.querySelectorAll('details.blk').item(B.length-1)?.scrollIntoView({block:'start'})
+}
+function removeBlock(bi){form0.blocks.splice(bi,1);ghEditor()}
 const nameTaken=name=>configs.some((c,i)=>i!==editing&&c.name.trim().toLowerCase()===name.toLowerCase())
-// Tanaman yang akan hilang karena baris/polybag dikurangi tidak boleh punya catatan di sesi mana pun
+// Tanaman yang akan hilang (baris/polybag/blok dikurangi) tidak boleh punya catatan di pengamatan mana pun
 function blocked(){
  if(editing<0)return ''
- let gone=maps[editing].rows.flatMap((r,i)=>r.items.filter(p=>p.j>(form0.rows[i]||0)))
- let p=gone.find(p=>db[editing].some(s=>s.obs[p.id]))
- return p?rowName(p.row)+' · polybag '+pad(p.j,3)+' sudah punya catatan, jadi '+(form0.rows[maps[editing].rows.findIndex(r=>r.id===p.row)]?'polybag baris itu':'baris itu')+' tidak bisa dikurangi.':''
+ for(let r of maps[editing].rows){
+  let fb=form0.blocks.find(b=>b.key===r.blockKey),n=fb?fb.rows[r.num-1]||0:0
+  let p=r.items.find(p=>p.j>n&&db[editing].some(s=>s.obs[p.id]))
+  if(p)return place(p)+' · polybag '+pad(p.j,3)+' sudah punya catatan, jadi '+(!fb?'blok itu':n?'polybag baris itu':'baris itu')+' tidak bisa dikurangi.'
+ }
+ return ''
 }
+function draftGh(){return makeGh(form0.name.trim(),form0.blocks,2,'PREVIEW','',{...form0.door})}
 function preview(){
- let name=form0.name.trim(),bags=form0.rows.reduce((a,n)=>a+n,0),plants=bags*form0.slots
- let err=Array.from(document.querySelectorAll('#editor input')).some(e=>!e.validity.valid)?'Lengkapi isian dan periksa batas angka.':!name?'Nama GH wajib diisi.':nameTaken(name)?'Nama GH sudah dipakai.':plants>20000?'Maksimal 20.000 tanaman per GH.':blocked()
- $('#total').textContent=err||form0.rows.length+' baris · '+bags+' polybag · '+plants.toLocaleString('id-ID')+' tanaman'
+ let name=form0.name.trim(),bags=form0.blocks.reduce((a,b)=>a+b.rows.reduce((x,n)=>x+n,0),0),plants=bags*form0.slots
+ let names=form0.blocks.map(b=>b.name.trim().toLowerCase())
+ let err=Array.from(document.querySelectorAll('#editor input')).some(e=>!e.validity.valid)?'Lengkapi isian dan periksa batas angka.':!name?'Nama GH wajib diisi.':nameTaken(name)?'Nama GH sudah dipakai.':
+  form0.blocks.length>1&&new Set(names).size<names.length?'Nama blok harus berbeda.':plants>20000?'Maksimal 20.000 tanaman per GH.':blocked()
+ let rows=Math.max(...form0.blocks.map(b=>b.rows.length))
+ $('#total').textContent=err||(form0.blocks.length>1?form0.blocks.length+' blok · ':'')+rows+' baris · '+num(bags)+' polybag · '+num(plants)+' tanaman'
  $('#total').className=err?'err':''
  $('#app .map').hidden=!!err
- if(!err){let c=makeGh(name,form0.rows,form0.slots,'PREVIEW','');mountMap(geometry(c),null,'preview',c)}
+ if(!err){let c=draftGh();mountMap(geometry(c),null,'preview',c);dragDoor($('#app canvas'))}
  return !err
 }
 function newId(){let id;do id='GH-'+Date.now().toString(36).slice(-4).toUpperCase()+Math.floor(Math.random()*36).toString(36).toUpperCase();while(configs.some(c=>c.id===id));return id}
 function saveGh(){
  if(!preview()){$('#total').scrollIntoView({block:'center'});return toast($('#total').textContent)}
  let i=editing,name=form0.name.trim(),old=configs[i],list=configs.slice(),id=old?.id||newId()
- let fresh=makeGh(name,form0.rows.slice(),2,id,old?.store||'petak-'+id),c=old?{...old,name,slots:2,beds:fresh.beds}:fresh
+ let fresh=makeGh(name,form0.blocks,2,id,old?.store||'petak-'+id,{...form0.door}),c=old?{...old,name,slots:2,blocks:fresh.blocks,door:fresh.door}:fresh
+ delete c.beds
  if(i<0)list.push(c);else list[i]=c
  let k=i<0?list.length-1:i,g=geometry(c),data,added=0
  if(old){
-  // ID tanaman tetap (baris + polybag + A/B), jadi catatan lama tidak bergeser.
-  // Tanaman baru masuk target sesi berjalan; yang dihapus (tanpa catatan) keluar dari target.
+  // ID tanaman tetap (blok + baris + polybag + A/B), jadi catatan lama tidak bergeser.
+  // Tanaman baru masuk target pengamatan berjalan; yang dihapus (tanpa catatan) keluar dari target.
   let ids=new Set(g.plants.map(p=>p.id)),known=new Set(maps[i].plants.map(p=>p.id)),plus=g.plants.filter(p=>!known.has(p.id)).map(p=>p.id)
   added=plus.length
   data=db[i].map((s,n)=>({...s,targets:[...s.targets.filter(t=>ids.has(t)),...(n===db[i].length-1?plus:[])]}))

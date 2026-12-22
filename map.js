@@ -9,7 +9,7 @@ function mapHTML(manual,src){
  (manual?'<div class="line zoom"><div><b id="scale"></b><small id="hint"></small></div><button class="icon" aria-label="Tampilkan seluruh peta" onclick="zoomBy(0)">⤢</button><button class="icon" aria-label="Perkecil" onclick="zoomBy(.5)">−</button><button class="icon primary" aria-label="Perbesar" onclick="zoomBy(2)">+</button></div>':'')+
  legend(src)+(manual?'':'<small>Pintu di kanan, B1 di bawah. Tiap baris: A bawah, B atas. Denah relatif, tidak berskala.</small>')
 }
-let drawMap,zoomBy,observer,full=false
+let drawMap,zoomBy,observer,full=false,mapBox=null
 // Peta SIM-02 memenuhi layar; bilah browser ikut disembunyikan bila didukung (iPhone tidak)
 function setFull(on){
  full=on;app.classList.toggle('whole',on);document.documentElement.classList.toggle('locked',on)
@@ -25,6 +25,7 @@ function mountMap(g,source,mode,c=configs[gh]){
  let W,H,fit,z=1,x=0,y=0,scale,sx,sy,frame,ratio=Math.min(3,devicePixelRatio)
  // Tanaman bisa diketuk mulai zoom 4x, atau lebih awal bila selnya sudah besar
  const ready=()=>z>=3.95||scale*g.cell>=44
+ const reps=[...new Map(g.rows.map(r=>[r.num,r])).values()],door=doorOf(c)
  function limit(v,size,total){return size>=total?(size-total)/2:Math.min(0,Math.max(size-total,v))}
  // Peta mendatar seperti RStudio: denah tegak diputar 90°; baris tersusun tegak (B1 di bawah), pintu di kanan.
  // Koordinat dunia putar: rx = jarak dari sisi belakang, ry = g.width - posisi baris pada denah tegak.
@@ -52,7 +53,7 @@ function mountMap(g,source,mode,c=configs[gh]){
    if(txt)ctx.fillText(txt,u,v)
   }
   // Latar per baris dengan jarak seragam; tanpa tulisan lorong/pintu agar peta bersih
-  for(let r of g.rows)rect(...rot(r.x-1.5,base-r.len,r.w+3,r.len),'#c4d5ca')
+  for(let r of g.rows)rect(...rot(r.x-1.5,base-r.y0-r.len,r.w+3,r.len),'#c4d5ca')
   let s=manual?current():source,pad1=Math.min(.6,d*sx*.04)
   for(let r of g.rows)for(let p of r.items){
    let [u,v,w,h]=rot(p.x,base-p.y-d,d,d)
@@ -71,18 +72,34 @@ function mountMap(g,source,mode,c=configs[gh]){
   }
   // Label B1, B2, … di kiri dan kanan; saat peta digeser, label menempel di tepi layar
   const size=Math.min(11,(g.rows[0].w+c.space)*sy-1),lx=Math.max(X(lo)-4,32),rx=Math.min(X(base)+4,W-32)
-  if(size>=7)for(let r of g.rows){
-   let top=Y(RH-r.x-r.w),band=r.w*sy,name=rowName(r.id),ty=top+band/2+size*.36
+  if(size>=7)for(let r of reps){
+   let top=Y(RH-r.x-r.w),band=r.w*sy,name='B'+r.num,ty=top+band/2+size*.36
    if(top>H||top+band<0)continue
    if(X(lo)-4<32)rect(0,top-1,34,band+2,'#ffffffe8')
    if(X(base)+4>W-32)rect(W-34,top-1,34,band+2,'#ffffffe8')
    title(name,lx-15,ty,size,30);title(name,rx+15,ty,size,30)
   }
+  // Batas area tanaman di layar (dipakai juga untuk menggeser pintu di pengaturan GH)
+  const box={x0:X(lo),x1:X(base),y0:Y(RH-g.rowsTop),y1:Y(RH-c.margin)};mapBox=box
+  // Nama blok di atas dan garis pemisah antarblok
+  if(g.blocks.length>1)g.blocks.forEach((b,i)=>{
+   if(i){let gx=X(base-b.y0-b.len-20);ctx.strokeStyle='#1d2b25';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx,box.y0-4);ctx.lineTo(gx,box.y1+2);ctx.stroke()}
+  })
+  if(g.named){let fs=Math.max(9,Math.min(15,34*sy*.5));g.blocks.forEach(b=>title(blockLabel(b.name).toUpperCase(),X(base-b.y0-b.len/2),box.y0-Math.max(6,10*sy),fs,b.len*sx))}
+  // Pintu: penanda pada sisi peta
+  if(door.side!=='none'){
+   let at=Math.max(0,Math.min(1,door.at)),px=door.side==='left'?box.x0-4:door.side==='right'?box.x1+4:box.x0+at*(box.x1-box.x0)
+   let py=door.side==='top'?box.y0-4:door.side==='bottom'?box.y1+4:box.y0+at*(box.y1-box.y0)
+   ctx.font='bold 10px Arial';let tw=ctx.measureText('PINTU').width+10
+   ctx.fillStyle='#2f5d0a';ctx.beginPath();ctx.roundRect?.(px-tw/2,py-8,tw,16,8);if(!ctx.roundRect)ctx.rect(px-tw/2,py-8,tw,16);ctx.fill()
+   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText('PINTU',px,py+3.5)
+  }
   if(manual){
    $('#scale').textContent=z.toFixed(1)+'×'
-   let wx=RH-(H/2-y)/sy,near=g.rows.reduce((a,r)=>Math.abs(r.x+r.w/2-wx)<Math.abs(a.x+a.w/2-wx)?r:a)
-   let j=Math.max(1,Math.min(near.n,Math.floor((base-(W/2-x)/sx-near.offset)/near.pitch)+1))
-   $('#hint').textContent=!ready()?'Perbesar peta untuk memilih tanaman':'Sekitar '+rowName(near.id)+' · '+pad(near.reverse?near.n+1-j:j,3)+' — ketuk '+(c.slots>1?Array.from({length:c.slots},(_,k)=>String.fromCharCode(65+k)).join(c.slots>2?', ':' atau '):'tanaman')
+   // Tanaman terdekat dari tengah layar
+   let cx=(W/2-x)/sx,cy=(H/2-y)/sy,near=g.plants[0],best=Infinity
+   for(let p of g.plants){let dx=base-p.y-d/2-cx,dy=RH-p.x-d/2-cy,q=dx*dx+dy*dy;if(q<best){best=q;near=p}}
+   $('#hint').textContent=!ready()?'Perbesar peta untuk memilih tanaman':'Sekitar '+place(near)+' · '+pad(near.j,3)+' — ketuk '+(c.slots>1?Array.from({length:c.slots},(_,k)=>String.fromCharCode(65+k)).join(c.slots>2?', ':' atau '):'tanaman')
   }
  } function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
  function size(){
@@ -161,11 +178,15 @@ function rCats(s,g){
  return Object.keys(n).sort((a,b)=>rank(a)-rank(b)||n[b]-n[a]).map(k=>({key:k,n:n[k],...rStyle(k)}))
 }
 function drawR(s,g,title,prev){
- const el=$('#rmap'),cw=22,rh=30,gap=3,bedGap=0,L=54,R=54,T=50,slots=configs[gh].slots
- const maxN=Math.max(...g.rows.map(r=>r.n)),total=g.plants.length,cats=rCats(s,g)
+ const el=$('#rmap'),cw=22,rh=30,gap=3,bgap=34,slots=configs[gh].slots,door=doorOf(configs[gh]),B=g.blocks
+ const total=g.plants.length,cats=rCats(s,g),side=door.side,at=Math.max(0,Math.min(1,door.at))
+ // Ruang tambahan untuk pintu (sesuai sisinya) dan nama blok
+ const L=54+(side==='left'?30:0),R=54+(side==='right'?30:0),T=44+(side==='top'?26:0)+(g.named?24:0),foot=side==='bottom'?30:0
+ const gridW=B.reduce((a,b)=>a+b.maxN*cw,0)+bgap*(B.length-1)
  // Lebar minimal agar tabel di bawah tetap lega walau GH kecil; peta diletakkan di tengah
- const Wmap=L+maxN*cw+R,W=Math.max(Wmap,640),ML=(W-Wmap)/2+L,MR=ML+maxN*cw
- let bodyH=g.rows.reduce((a,r,i)=>a+rh+gap+(i&&r.bed!==g.rows[i-1].bed?bedGap:0),0)
+ const Wmap=L+gridW+R,W=Math.max(Wmap,640),ML=(W-Wmap)/2+L,MR=ML+gridW
+ let bodyH=g.nRows*(rh+gap),bx=[],cur=ML
+ for(let b of B){bx.push(cur);cur+=b.maxN*cw+bgap}
  const ctx=el.getContext('2d')
  // Pecah teks per kata (kata yang terlalu panjang dipecah per huruf) agar tidak ada yang terpotong
  const wrap=(t,maxW,font)=>{
@@ -205,24 +226,22 @@ function drawR(s,g,title,prev){
   if(uneven)note=wrap('Catatan: pemeriksaan belum lengkap, perbandingan antarpengamatan belum setara.',tw,'11px Arial')
   changeH=head.length*17+9+sum.length*16+8+24+(rowsCh.length?rowsCh.reduce((a,r)=>a+r.h,0):22)+note.length*15+12
  }
- const H=T+bodyH+44+28+legH+12+changeH,ratio=2
+ const H=T+bodyH+44+28+foot+legH+12+changeH,ratio=2
  el.width=W*ratio;el.height=H*ratio;el.style.width=W+'px';el.style.height=H+'px'
  ctx.setTransform(ratio,0,0,ratio,0,0)
  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
  const text=(t,x,y,size,align='center',color='#222',weight='')=>{ctx.font=weight+' '+size+'px Arial';ctx.textAlign=align;ctx.fillStyle=color;ctx.fillText(t,x,y)}
  const fill=(x,y,w,h,colors)=>colors.forEach((c,i)=>{ctx.fillStyle=c;ctx.fillRect(x+i*w/colors.length,y,w/colors.length,h)})
- ctx.font='bold 17px Arial';let door=ctx.measureText('PINTU').width
- // Judul mengecil bila tidak muat di samping PINTU
- let ts=15,room=MR-door-22-10
- ctx.font='bold '+ts+'px Arial';while(ts>9&&ctx.measureText(title).width>room){ts-=.5;ctx.font='bold '+ts+'px Arial'}
- text(title,MR-door-22,30,ts,'right','#16332a','bold')
- text('PINTU',MR,30,17,'right','#2f5d0a','bold')
- // B1 di bawah: gambar dari baris terakhir di atas
- let y=T
- for(let i=g.rows.length-1;i>=0;i--){
-  let r=g.rows[i]
+ // Judul di tengah atas; mengecil bila tidak muat
+ let ts=15
+ ctx.font='bold '+ts+'px Arial';while(ts>9&&ctx.measureText(title).width>W-40){ts-=.5;ctx.font='bold '+ts+'px Arial'}
+ text(title,W/2,26,ts,'center','#16332a','bold')
+ // B1 di bawah; blok berjajar dari kiri (blok pertama) ke kanan
+ const rowY=k=>T+(g.nRows-1-k)*(rh+gap)
+ for(let r of g.rows){
+  let b=B[r.block],x0=bx[r.block],y=rowY(r.num-1)
   for(let j=1;j<=r.n;j++){
-   let pos=r.reverse?r.n-j+1:j,x=ML+(maxN-pos)*cw,items=r.items.slice((j-1)*slots,j*slots)
+   let x=b.flip?x0+(j-1)*cw:x0+(b.maxN-j)*cw,items=r.items.slice((j-1)*slots,j*slots)
    items.forEach((p,k)=>{
     let o=s.obs[p.id],st=rStyle(rKey(o)),hy=y+(slots-1-k)*rh/slots
     fill(x,hy,cw,rh/slots,st.colors)
@@ -232,11 +251,21 @@ function drawR(s,g,title,prev){
    ctx.strokeStyle='#8c8c8c';ctx.lineWidth=.7;ctx.strokeRect(x+.35,y+.35,cw-.7,rh-.7)
    ctx.font='8px Arial';ctx.textAlign='center';ctx.lineWidth=2.5;ctx.strokeStyle='#ffffffd0';ctx.strokeText(j,x+cw/2,y+rh/2+3);ctx.fillStyle='#333';ctx.fillText(j,x+cw/2,y+rh/2+3)
   }
-  text(rowName(r.id)+' -',ML-6,y+rh/2+4,11,'right');text('- '+rowName(r.id),MR+6,y+rh/2+4,11,'left')
-  y+=rh+gap+(i&&r.bed!==g.rows[i-1].bed?bedGap:0)
  }
- text('Nomor Polybag',ML+maxN*cw/2,y+18,12,'center','#222','bold')
+ for(let k=0;k<g.nRows;k++){let y=rowY(k);text('B'+(k+1)+' -',ML-6,y+rh/2+4,11,'right');text('- B'+(k+1),MR+6,y+rh/2+4,11,'left')}
+ // Garis pemisah dan nama blok
+ B.forEach((b,i)=>{
+  if(i){let gx=bx[i]-bgap/2;ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx,T-6);ctx.lineTo(gx,T+bodyH);ctx.stroke()}
+  if(g.named)text(blockLabel(b.name).toUpperCase(),bx[i]+b.maxN*cw/2,T-10,14,'center','#222','bold')
+ })
+ let y=T+bodyH
+ text('Nomor Polybag',ML+gridW/2,y+18,12,'center','#222','bold')
  ctx.save();ctx.translate(ML-40,T+bodyH/2);ctx.rotate(-Math.PI/2);text('Nomor Baris',0,0,12,'center','#222','bold');ctx.restore()
+ // Pintu sesuai sisi dan posisi yang diatur di Pengaturan → GH
+ if(side==='top')text('PINTU',ML+at*gridW,T-(g.named?24:0)-10,17,'center','#2f5d0a','bold')
+ if(side==='bottom')text('PINTU',ML+at*gridW,y+46,17,'center','#2f5d0a','bold')
+ if(side==='left'||side==='right'){ctx.save();ctx.translate(side==='left'?ML-62:MR+62,T+at*bodyH);ctx.rotate(side==='left'?-Math.PI/2:Math.PI/2);text('PINTU',0,6,17,'center','#2f5d0a','bold');ctx.restore()}
+ y+=foot
  y+=46;text('Status tanaman',W/2,y,13,'center','#222','bold');y+=12
  const left=(W-cols*colW)/2
  legRows.forEach((h,ri)=>{
