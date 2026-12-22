@@ -59,7 +59,7 @@ progress::-webkit-progress-value{background:#16825b}progress::-moz-progress-bar{
 .legend{display:flex;flex-wrap:wrap;gap:3px 11px;font-size:12.5px}
 .legend span{white-space:nowrap}
 .legend i{display:inline-grid;place-items:center;width:16px;height:16px;margin-right:4px;border:1px solid #9fb3a7;border-radius:4px;font:700 11px/1 system-ui;vertical-align:-3px}
-.s0{background:#d7dfdd}.s1{background:#198058;color:#fff}.s2{background:var(--red);color:#fff}.s3{background:#48555c;color:#fff}.s4{background:#fff}
+.s0,.s1{background:#cfe9d7;color:#163d32}.s2{background:var(--red);color:#fff}.s3{background:#48555c;color:#fff}.s4{background:#fff}
 /* Mode manual: peta mengisi sisa layar */
 /* Peta mengisi layar pertama; perubahan penyakit bisa digulir di bawahnya */
 main.full{gap:8px}

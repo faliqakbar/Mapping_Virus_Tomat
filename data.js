@@ -2,8 +2,9 @@
 const diseaseList=[['TYLCV (Tomato Yellow Leaf Curl Virus)','#c10020'],['ToBRFV (Tomato Brown Rugose Fruit Virus)','#7f180d'],['ToMV (Tomato Mosaic Virus)','#f6768e'],['CMV (Cucumber Mosaic Virus)','#b32851'],['TSWV (Tomato Spotted Wilt Virus)','#f13a13'],['PepMV (Pepino Mosaic Virus)','#803e75'],['Early blight (Alternaria)','#593315'],['Layu Fusarium','#00538a'],['Layu bakteri','#53377a'],['Late blight (Phytophthora)','#cea262'],['Cercospora','#ff6800'],['Powdery mildew','#ff7a5c'],['Botrytis cinerea','#f4c800'],['White mold','#a6bdd7']]
 // "Lainnya" (wajib catatan) selalu tampil paling bawah lewat order()
 let diseases=[...diseaseList,['Lainnya','#e040fb']].map(([name,color])=>({name,color,active:true,note:name==='Lainnya'}))
-const labels=['Belum diperiksa','Tanpa gejala','Bergejala','Eradikasi','Kosong']
-const colors=['#d7dfdd','#219465','#da4445','#48555c','#ffffff']
+// Tanaman tanpa catatan = sehat (status 0 dan 1 sama-sama sehat); yang ditandai hanya bergejala, eradikasi, kosong
+const labels=['Sehat','Sehat','Bergejala','Eradikasi','Kosong']
+const colors=['#cfe9d7','#cfe9d7','#da4445','#48555c','#ffffff']
 const methods=['Guided Row Scouting','Manual Zoom Mapping']
 // Nama tampilan baris: R03 → B3 (B = Baris). ID data tetap R03 agar catatan lama aman.
 const rowName=id=>/^R\d+$/.test(id)?'B'+ +id.slice(1):id
@@ -61,16 +62,18 @@ function session(g,date,prev){
 }
 function stats(s,prev,plants,f=-1){
  let t={count:[0,0,0,0,0],target:0,done:0,touched:0,cases:0,fresh:0,continued:0,gone:0,removed:0,first:0}
- let ids=new Set(s.targets)
+ let ids=new Set(s.targets),changed=new Set((s.history||[]).map(h=>h.id))
  const has=o=>o?.s===2&&(f<0||o.d.includes(f))
- const live=o=>o?.s===1||o?.s===2
+ const live=o=>!o||o.s<=2
  for(let {id} of plants){
   let o=s.obs[id],a=prev?.obs[id]
-  t.count[o?.s||0]++
-  if(ids.has(id)){t.target++;if(o?.s)t.done++;if(o?.s&&!o.kept)t.touched++}
-  if(has(o)){t.cases++;t[!live(a)?'first':has(a)?'continued':'fresh']++}
+  t.count[o?.s||1]++
+  if(ids.has(id)){t.target++;t.done++}
+  // Diubah di pengamatan ini: ada riwayat koreksi, atau catatan baru yang bukan bawaan pengamatan lalu
+  if(changed.has(id)||o?.s&&!o.kept&&!o.carried)t.touched++
+  if(has(o)){t.cases++;t[!prev||!live(a)?'first':has(a)?'continued':'fresh']++}
   if(has(a)&&live(o)&&!has(o))t.gone++
-  if(o?.s===3&&live(a))t.removed++
+  if(o?.s===3&&prev&&live(a))t.removed++
  }
  t.exam=t.count[1]+t.count[2]
  t.inc=pct(t.cases,t.exam)

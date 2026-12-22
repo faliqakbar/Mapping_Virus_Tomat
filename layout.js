@@ -17,7 +17,7 @@ function renameDisease(i,el){
 function near(i,color){
  const rgb=c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16))
  const close=c=>Math.hypot(...rgb(c).map((v,k)=>v-rgb(color)[k]))<70
- return [...[0,1,3,4].map(k=>[labels[k],colors[k]]),...diseases.filter((d,k)=>k!==i&&d.active).map(d=>[d.name,d.color])].find(([,c])=>close(c))?.[0]
+ return [...[1,3,4].map(k=>[labels[k],colors[k]]),...diseases.filter((d,k)=>k!==i&&d.active).map(d=>[d.name,d.color])].find(([,c])=>close(c))?.[0]
 }
 function colorDisease(i,el){
  let same=near(i,el.value)

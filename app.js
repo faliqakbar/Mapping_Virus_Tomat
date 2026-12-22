@@ -28,7 +28,7 @@ const order=()=>diseases.map((d,i)=>i).filter(i=>diseases[i].active).sort((a,b)=
 const short=n=>n.replace(/\s*\(.*\)\s*$/,'')||n,longName=n=>(n.match(/\((.*)\)\s*$/)||[])[1]
 // Semua GH memakai Manual Zoom Mapping; tiap GH punya kunci penyimpanan sendiri, sesi pertama kosong bertanggal hari dibuat
 let configs=read('petakGH',[master()]),maps=configs.map(geometry),db=configs.map((c,i)=>read(c.store,[session(maps[i],today())]))
-let gh=Math.min(configs.length-1,Math.max(0,+read('petakNow',0)||0)),page=0,week=0,filter=-1,selected=null,quick=false
+let gh=Math.min(configs.length-1,Math.max(0,+read('petakNow',0)||0)),page=0,week=0,filter=-1,selected=null
 const current=()=>db[gh].at(-1),geo=()=>maps[gh]
 const used=i=>db.some(list=>list.some(s=>Object.values(s.obs).some(o=>o.d.includes(i))))
 // Latar tombol dan kotak warna: satu warna, atau bergaris bila beberapa penyakit
@@ -79,35 +79,32 @@ function go(n){
  remember();log('menu',n);render();window.scrollTo(0,0)
 }
 const options=(list,n)=>list.map((s,i)=>`<option value="${i}" ${n===i?'selected':''}>${esc(s)}</option>`).join('')
-const marks=['·','✓','!','×','○']
+const marks=['✓','✓','!','×','○']
 const shortDate=d=>new Date(d+'T00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})
 const sessionName=s=>'P'+s.id+' · '+shortDate(s.date)
 const icons=['<path d="M4 20V10l8-6 8 6v10zM4 11h16M12 4v16"/>','<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17l2.5 2.5L21 15"/>','<path d="M5 20v-7M12 20V5M19 20v-10M3 20h18"/>','<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>']
+// Ringkasan status: tanaman yang tidak ditandai dihitung sehat
 function progress(t){
- return `<div class="line"><b>${t.done} / ${t.target} diperiksa</b><strong>${pct(t.done,t.target)}</strong></div><progress aria-label="Progres pemeriksaan" max="${t.target||1}" value="${t.done}"></progress><small><span class="${t.count[2]?'hot':''}">${t.count[2]} bergejala</span> · ${t.count[0]} belum diperiksa</small>`
+ return `<div class="line"><b class="${t.count[2]?'hot':''}">${num(t.count[2])} tanaman bergejala</b><strong>insidensi ${t.inc}</strong></div><small>${num(t.count[3])} eradikasi · ${num(t.count[1])} sehat${t.count[4]?' · '+num(t.count[4])+' kosong':''}</small>`
 }
-// Sejak sesi 2: hasil sesi lalu sudah terisi, jadi tampilkan juga berapa yang sudah diperbarui di sesi ini
 function mini(t,s=current()){
- return `<div class="line"><span><b>${t.done}/${t.target}</b> ${s.previous?'terisi':'diperiksa'} · <span class="${t.count[2]?'hot':''}">${t.count[2]} bergejala</span></span><strong>${pct(t.done,t.target)}</strong></div><progress aria-label="Progres pemeriksaan" max="${t.target||1}" value="${t.done}"></progress>`+
- (s.previous?`<small class="kept">${t.touched.toLocaleString('id-ID')} tanaman diperbarui di pengamatan ini · sisanya terbawa dari pengamatan lalu</small>`:'')
-}
-const tile=(n,l,cls='')=>`<div class="${cls}"><b>${n}</b><small>${l}</small></div>`
-const quickSwitch=()=>`<label class="quick"><span>⚡ <b>Catat cepat</b><span class="more"> · ketuk = tanpa gejala</span></span><input type="checkbox" role="switch" ${quick?'checked':''} onchange="setQuick(this.checked)"></label>`
-function setQuick(on){quick=on;log('catat cepat',on);toast(on?'Ketuk tanaman abu-abu untuk mencatat tanpa gejala':'Catat cepat dimatikan')}
+ return `<div class="line"><span><b class="${t.count[2]?'hot':''}">${num(t.count[2])} bergejala</b> · ${num(t.count[3])} eradikasi · ${num(t.count[1])} sehat</span><strong>${t.inc}</strong></div>`+
+ `<small class="kept">${s.previous?num(t.touched)+' tanaman diubah di pengamatan ini · lainnya terbawa dari pengamatan lalu':'Tandai hanya tanaman bergejala, eradikasi atau kosong. Yang tidak ditandai dihitung sehat.'}</small>`
+}const tile=(n,l,cls='')=>`<div class="${cls}"><b>${n}</b><small>${l}</small></div>`
+
+
 function tapPlant(i){
  let p=geo().plants[i]
- if(quick&&!current().obs[p.id]?.s)save([p],{s:1,d:[],note:''})
- else panel(i)
+ panel(i)
 }
 function home(){
- let all=configs.map((c,i)=>stats(db[i].at(-1),null,maps[i].plants)),left=all.reduce((a,t)=>a+t.count[0],0)
+ let all=configs.map((c,i)=>stats(db[i].at(-1),null,maps[i].plants)),sick=all.reduce((a,t)=>a+t.count[2],0)
  return `<div class="hero"><svg viewBox="0 0 150 110" aria-hidden="true"><path d="M12 104V50L75 12l63 38v54zM12 50h126M75 12v38M43 31v19M107 31v19"/><path d="M42 104V74M75 104V66M108 104V74M42 88c-10 0-13-6-13-12 9 0 13 5 13 12M75 84c10 0 14-6 14-13-10 0-14 6-14 13M108 88c-10 0-13-6-13-12 9 0 13 5 13 12"/><g><circle cx="50" cy="84" r="5"/><circle cx="67" cy="77" r="5"/><circle cx="83" cy="92" r="5"/><circle cx="116" cy="84" r="5"/></g></svg>
- <small>Scouting penyakit tomat${configs.length>1?' · '+configs.length+' GH':''}</small><h1>${left?left.toLocaleString('id-ID')+' tanaman<br>belum diperiksa':'Semua tanaman<br>sudah diperiksa'}</h1></div><div class="cards">`+configs.map((c,i)=>{
+ <small>Scouting penyakit tomat${configs.length>1?' · '+configs.length+' GH':''}</small><h1>${sick?num(sick)+' tanaman<br>bergejala':'Belum ada tanaman<br>bergejala'}</h1></div><div class="cards">`+configs.map((c,i)=>{
  let t=all[i],g=maps[i]
  return `<section><div class="line"><div><h2>${esc(c.name)}</h2><small>${methods[1]}</small></div><span class="tag">${esc(sessionName(db[i].at(-1)))}</span></div>
- <div class="tiles">${tile(pct(t.done,t.target),'Diperiksa')+tile(t.count[2],'Bergejala',t.count[2]?'bad':'')+tile(t.count[0],'Belum')}</div>
- <progress aria-label="Progres pemeriksaan" max="${t.target||1}" value="${t.done}"></progress>
- <div class="line fill">${btn('Laporan','pick('+i+',2)')}${btn((t.done?'Lanjut':'Mulai')+' scouting ›','pick('+i+',1)','primary')}</div>
+ <div class="tiles">${tile(num(t.count[2]),'Bergejala',t.count[2]?'bad':'')+tile(num(t.count[3]),'Eradikasi')+tile(num(t.count[1]),'Sehat')}</div>
+ <div class="line fill">${btn('Laporan','pick('+i+',2)')}${btn('Buka scouting ›','pick('+i+',1)','primary')}</div>
  <small>${g.rows.length} baris · ${g.plants.length/c.slots} polybag · ${g.plants.length.toLocaleString('id-ID')} tanaman</small></section>`
  }).join('')+'</div>'+btn('+ Tambah GH','editGh(-1)')+
  btn('Unduh log pengujian (JSON)','downloadLog()','quiet')+'<small class="center">Data tersimpan di browser HP ini saja.<br>Versi '+appVersion()+'</small>'
@@ -123,7 +120,7 @@ function render(){
  let s=page===1?current():db[gh][week],g=geo()
  app.innerHTML=topbar()
  if(page===2){report(s,g);return}
- app.innerHTML+='<div id="progress">'+mini(stats(s,null,g.plants))+'</div>'+quickSwitch()+mapHTML(true,s)+changes()
+ app.innerHTML+='<div id="progress">'+mini(stats(s,null,g.plants))+'</div>'+mapHTML(true,s)+changes()
  setFull(full)
  mountMap(g,s,'manual')
 }
@@ -157,7 +154,8 @@ function save(items,data){
  let before=db[gh],s=current(),obs={...s.obs},history=s.history.slice()
  for(let p of items){
   if(obs[p.id])history.push({id:p.id,...obs[p.id],changed:stamp()})
-  obs[p.id]={...data,updated:stamp()}
+  // Sehat tidak disimpan: tanaman tanpa catatan = sehat
+  if(data.s<=1)delete obs[p.id];else obs[p.id]={...data,updated:stamp()}
  }
  if(!commit([...db[gh].slice(0,-1),{...s,obs,history}]))return false
  log('simpan',items.length===1?items[0].key:items.length)
@@ -179,8 +177,7 @@ function panel(i){
  <label>Catatan<textarea name="note" rows="2">${esc(old?.note)}</textarea></label>
  <fieldset><legend>Kondisi tanaman</legend><div class="opts three">${[[0,'Ada'],[3,'Eradikasi'],[4,'Kosong']].map(([k,l])=>`<label class="opt"><input type="radio" name="kind" value="${k}" ${(old?.s>=3?old.s:0)===k?'checked':''}>${l}</label>`).join('')}</div></fieldset>
  <div id="reason" class="grid"><label>Tanggal eradikasi<input type="date" name="removed" max="${s.date}" value="${old?.removed||s.date}"></label><label>Alasan<input name="reason" value="${esc(old?.reason)}"></label></div>
- ${old?.s?'<button type="button" class="quiet" name="clear">Kembalikan ke belum diperiksa</button>':''}
- <div class="foot"><p class="err" role="alert" hidden></p><p id="result" role="status"></p><button class="primary">${old?.s?'Simpan perubahan':'Simpan'}</button></div>`)
+ <div class="foot"><p class="err" role="alert" hidden></p><p id="result" role="status"></p><button class="primary">${old?.s>1?'Simpan perubahan':'Simpan'}</button></div>`)
  let form=$('dialog form'),f=form.elements,err=$('dialog .err')
  const fail=(msg,field)=>{err.textContent=msg;err.hidden=false;field?.focus();field?.scrollIntoView({block:'center'})}
  form.noValidate=true
@@ -194,7 +191,6 @@ function panel(i){
   if(v===3&&e?.target.name==='kind')$('#reason').scrollIntoView({block:'center'})
  }
  form.onchange()
- if(f.clear)f.clear.onclick=()=>save([p],{s:0,d:[],note:''})
  form.onsubmit=e=>{
   e.preventDefault()
   let v=status(),d=v===4?[]:ticked(),note=f.note.value.trim()
@@ -217,12 +213,11 @@ function report(s,g){
  <section class="dark"><div class="line"><div><div class="big">${t.cases}</div><small>tanaman bergejala</small></div><div style="text-align:right"><div class="big">${t.inc}</div><small>insidensi</small></div></div>
  ${a?`<small>Pengamatan lalu ${a.cases} · ${a.inc}<br>Perubahan ${diff(t.cases,a.cases)} · ${a.exam&&t.exam?(100*(t.cases/t.exam-a.cases/a.exam)).toFixed(1)+' poin persentase':'N/A'}</small>
  <div class="tiles">${tile(t.fresh,'Kasus baru')+tile(t.continued,'Berlanjut')+tile(t.gone,'Tidak lagi teramati')+tile(t.first,'Temuan pertama')+tile(t.removed,'Eradikasi baru')+tile(cumulative.size,'Kumulatif, semua gejala')}</div>`:'<small>Pengamatan pertama · kumulatif bergejala '+cumulative.size+'</small>'}</section>
- ${t.done<t.target||a&&a.done<a.target?'<p class="warn">⚠ Pemeriksaan belum lengkap. Hasil antarpengamatan belum setara.</p>':''}
  <h3>Peta status</h3><div class="rwrap"><canvas id="rmap"></canvas></div><small>Geser ke samping untuk melihat seluruh GH. Polybag 001 di sisi pintu (kanan), B1 di bawah.</small>${btn('Unduh gambar peta (PNG)','downloadR()')}
  <h3>Rekap perkembangan penyakit</h3>${recapHTML()}<small>Jumlah tanaman dan persentase dari seluruh ${num(g.plants.length)} tanaman. Angka sebelum panah = perubahan dari pengamatan sebelumnya. Satu tanaman bisa terhitung di beberapa penyakit.</small>${btn('Unduh tabel rekap (PNG)','downloadRecap()')}
  <h3>Perubahan penyakit${prev?' dari '+sessionName(prev,week-1):''}</h3>${updates(s,prev,g,shown)}`+
- '<h3>Status tanaman</h3><section><div>'+progress(t)+'</div><div>'+[1,2,3,4,0].map(i=>`<div class="count"><span><i class="s${i}">${marks[i]}</i>${labels[i]}</span><b>${t.count[i]}</b></div>`).join('')+'</div><small>Posisi awal '+g.plants.length+' · Hidup '+(t.exam+t.count[0])+' · Hidup diperiksa '+t.exam+'</small></section>'+
- '<h3>Per baris</h3>'+table(['Baris','Diperiksa','Kasus','Insidensi'],g.rows.map(r=>{let x=stats(s,prev,r.items,filter);return [rowName(r.id),x.done+'/'+x.target,x.cases,x.inc]}))+
+ '<h3>Status tanaman</h3><section><div>'+progress(t)+'</div><div>'+[1,2,3,4].map(i=>`<div class="count"><span><i class="s${i}">${marks[i]}</i>${labels[i]}</span><b>${t.count[i]}</b></div>`).join('')+'</div><small>Total '+num(g.plants.length)+' posisi tanaman · hidup '+num(t.exam)+'. Tanaman yang tidak ditandai dihitung sehat.</small></section>'+
+ '<h3>Per baris</h3>'+table(['Baris','Bergejala','Eradikasi','Insidensi'],g.rows.map(r=>{let x=stats(s,prev,r.items,filter);return [rowName(r.id),x.cases,x.count[3],x.inc]}))+
  '<small>Satu tanaman dapat memiliki beberapa gejala. Perubahan kategori memakai pasangan pengamatan hidup yang valid. Gejala yang hilang tidak membuktikan bebas patogen.</small>'
  app.innerHTML+=btn('Unduh CSV untuk RStudio','downloadCsv()','primary')
  let r=g.rows.length&&$('.rwrap');drawR(s,g,configs[gh].name+' · '+sessionName(s,week),prev);r.scrollLeft=r.scrollWidth

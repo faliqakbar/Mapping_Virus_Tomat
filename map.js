@@ -2,7 +2,7 @@
 function legend(src=current()){
  let seen=page===2&&filter>=0?[filter]:[...new Set(Object.values(src?.obs||{}).flatMap(o=>o.s===2?o.d:[]))]
  seen.sort((a,b)=>diseases[a].note-diseases[b].note||a-b)
- return '<div class="legend">'+seen.map(i=>'<span><i style="'+paint([i])+'"></i>'+esc(short(diseases[i].name))+'</span>').join('')+labels.map((l,i)=>i===2?'':'<span><i class="s'+i+'">'+marks[i]+'</i>'+l+'</span>').join('')+'</div>'
+ return '<div class="legend">'+seen.map(i=>'<span><i style="'+paint([i])+'"></i>'+esc(short(diseases[i].name))+'</span>').join('')+labels.map((l,i)=>i<1||i===2?'':'<span><i class="s'+i+'">'+marks[i]+'</i>'+l+'</span>').join('')+'</div>'
 }
 function mapHTML(manual,src){
  return '<div class="map'+(page===2?' tall':'')+'"><canvas class="'+(manual?'manual':'')+'"></canvas>'+(manual?'<button class="icon whole-btn" onclick="setFull(!full)"></button>':'')+'</div>'+
@@ -63,9 +63,9 @@ function mountMap(g,source,mode,c=configs[gh]){
    if(!tints.length)tints=[colors[k]]
    tints.forEach((c,i)=>rect(u+pad1+i*(w-2*pad1)/tints.length,v+pad1,(w-2*pad1)/tints.length,h-2*pad1,c))
    if(manual&&(w>=26||ready())){
-    let ink=k>0&&k<4?'white':'#163d32'
+    let ink=k>1&&k<4?'white':'#163d32'
     if(w>=40)title([rowName(r.id)+'·'+pad(p.j,3),pad(p.j,3)],u+w/2,v+h*.3,Math.min(13,w*.2),w-3,ink,k===2)
-    title([p.slot+' '+marks[k],p.slot],u+w/2,v+h*(w>=40?.76:w>=26?.65:.76),w>=26?Math.min(26,w*.4):Math.max(10,w*.55),w-1,ink,k===2)
+    title([p.slot+(k>1?' '+marks[k]:''),p.slot],u+w/2,v+h*(w>=40?.76:w>=26?.65:.76),w>=26?Math.min(26,w*.4):Math.max(10,w*.55),w-1,ink,k===2)
    }
    if(selected===p){ctx.lineWidth=6;ctx.strokeStyle='white';ctx.strokeRect(u,v,w,h);ctx.lineWidth=3;ctx.strokeStyle='#1665db';ctx.strokeRect(u,v,w,h)}
   }
@@ -141,9 +141,9 @@ function mountMap(g,source,mode,c=configs[gh]){
 }
 
 // ===== Peta laporan format RStudio: baris tegak, polybag mendatar, 001 di sisi pintu (kanan) =====
-const rStatus={s0:['Belum diperiksa','#e4e9e7'],s1:['Sehat','#ffffff'],s3:['Eradikasi','#a3a3a3'],s4:['Kosong','#ffffff'],other:['Penyakit lain','#f2c4c4']}
+const rStatus={s1:['Sehat','#ffffff'],s3:['Eradikasi','#a3a3a3'],s4:['Kosong','#ffffff'],other:['Penyakit lain','#f2c4c4']}
 function rKey(o){
- let k=o?.s||0
+ let k=o?.s||1
  if(k!==2)return 's'+k
  if(filter>=0)return o.d.includes(filter)?'d'+filter:'other'
  return 'd'+[...o.d].sort((a,b)=>a-b).join('+')
@@ -193,7 +193,7 @@ function drawR(s,g,title,prev){
  const legH=legRows.reduce((a,b)=>a+b,0)
  // Bagian perubahan penyakit di bawah legenda, agar PNG bisa langsung dibagikan
  const ch=diseaseChanges(s,prev,g),all=stats(s,prev,g.plants),was=prev&&stats(prev,null,g.plants)
- const uneven=all.done<all.target||was&&was.done<was.target
+ const uneven=false
  const sign=d=>d>0?'▲ +'+d:d<0?'▼ '+d:'= 0',tone=d=>d>0?'#b3261e':d<0?'#116348':'#555'
  const tw=Math.min(W-40,820),tx=(W-tw)/2,colX=[0,.44,.54,.78,.9,1].map(f=>tx+f*tw),nameW=colX[1]-colX[0]-20-46
  let head=[],sum=[],rowsCh=[],note=[],dt=0,changeH=40
@@ -280,9 +280,9 @@ const share=(n,total)=>(total?100*n/total:0).toLocaleString('id-ID',{minimumFrac
 function recap(list=db[gh].slice(0,week+1),g=geo()){
  const total=g.plants.length,count=(s,f)=>g.plants.reduce((a,p)=>a+(f(s.obs[p.id])?1:0),0)
  const seen=[...new Set(list.flatMap(s=>Object.values(s.obs).flatMap(o=>o.s===2?o.d:[])))].sort((a,b)=>diseases[a].note-diseases[b].note||a-b)
- let rows=[{label:'Sehat',f:o=>o?.s===1},...seen.map(i=>({label:short(diseases[i].name),color:diseases[i].color,f:o=>o?.s===2&&o.d.includes(i)})),
-  {label:'Eradikasi',f:o=>o?.s===3},{label:'Kosong',f:o=>o?.s===4,opt:true},{label:'Belum diperiksa',f:o=>!o?.s,opt:true}]
- // Kosong dan Belum diperiksa hanya tampil bila pernah ada
+ let rows=[{label:'Sehat',f:o=>!o||o.s<=1},...seen.map(i=>({label:short(diseases[i].name),color:diseases[i].color,f:o=>o?.s===2&&o.d.includes(i)})),
+  {label:'Eradikasi',f:o=>o?.s===3},{label:'Kosong',f:o=>o?.s===4,opt:true}]
+ // Kosong hanya tampil bila pernah ada
  rows=rows.map(r=>({...r,n:list.map(s=>count(s,r.f))})).filter(r=>!r.opt||r.n.some(Boolean))
  return {heads:list.map(s=>'P'+s.id+' ('+monthName(s.date)+')'),rows,total}
 }
