@@ -61,8 +61,9 @@ progress::-webkit-progress-value{background:#16825b}progress::-moz-progress-bar{
 .legend i{display:inline-grid;place-items:center;width:16px;height:16px;margin-right:4px;border:1px solid #9fb3a7;border-radius:4px;font:700 11px/1 system-ui;vertical-align:-3px}
 .s0{background:#d7dfdd}.s1{background:#198058;color:#fff}.s2{background:var(--red);color:#fff}.s3{background:#48555c;color:#fff}.s4{background:#fff}
 /* Mode manual: peta mengisi sisa layar */
-main.full{height:calc(100dvh - 48px - env(safe-area-inset-top,0px));min-height:520px;gap:8px;padding-bottom:calc(var(--nav) + var(--safe) + 8px)}
-main.full .map{flex:1;height:auto}
+/* Peta mengisi layar pertama; perubahan penyakit bisa digulir di bawahnya */
+main.full{gap:8px}
+main.full .map{height:max(320px,calc(100dvh - 330px))}
 
 /* Daftar baris */
 .row{display:block;width:100%;text-align:left;padding:10px 12px}
@@ -166,7 +167,7 @@ output button{flex:none;min-height:44px;border:0;background:#ffffff24;color:#fff
 .locked{overflow:hidden}
 main.whole{position:fixed;z-index:8;inset:0;max-width:none;height:auto;min-height:0;gap:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) var(--safe) env(safe-area-inset-left,0px);background:#fff}
 main.whole>:not(.map,.zoom,.quick,.legend){display:none}
-main.whole .map{border:0;border-radius:0;box-shadow:none}
+main.whole .map{flex:1;height:auto;border:0;border-radius:0;box-shadow:none}
 main.whole .zoom{height:64px;padding:0 10px;border-top:1px solid var(--line)}
 main.whole .quick{position:absolute;z-index:1;top:calc(8px + env(safe-area-inset-top,0px));left:calc(8px + env(safe-area-inset-left,0px));min-height:48px;box-shadow:0 2px 8px #0003}
 main.whole .more{display:none}

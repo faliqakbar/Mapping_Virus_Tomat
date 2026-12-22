@@ -6,6 +6,8 @@ let diseases=[['Suspek virus','#da4445'],['Suspek Botrytis','#ef8a17'],['Suspek 
 const labels=['Belum diperiksa','Tanpa gejala','Bergejala','Eradikasi','Kosong']
 const colors=['#d7dfdd','#219465','#da4445','#48555c','#ffffff']
 const methods=['Guided Row Scouting','Manual Zoom Mapping']
+// Nama tampilan baris: R03 → B3 (satu bedengan = satu baris). ID data tetap R03 agar catatan lama aman.
+const rowName=id=>/^R\d+$/.test(id)?'B'+ +id.slice(1):id
 const pad=(n,l=2)=>String(n).padStart(l,'0')
 const today=()=>new Date().toLocaleDateString('sv-SE')
 const stamp=()=>new Date().toISOString()
@@ -38,7 +40,7 @@ function geometry(c){
   x+=c.gap-space
   return {bed,x:start,width,length}
  })
- return {beds,rows,plants,h,width:x-c.gap+margin,height:h+100,base:h+90,cell}
+ return {beds,rows,plants,h,width:x-c.gap+margin,height:h+180,base:h+90,cell}
 }
 function session(g,date,prev){
  let obs={},targets=[]

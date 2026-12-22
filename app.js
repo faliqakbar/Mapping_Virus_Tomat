@@ -121,11 +121,10 @@ function render(){
  if(page===2){report(s,g);return}
  let t=stats(s,null,g.plants),left=!gh&&firstLeft()
  app.innerHTML+='<div id="progress">'+(gh?mini:progress)(t)+'</div>'+
- (gh?quickSwitch():(left?btn('Lanjut di '+left.row+' · polybag '+pad(left.j,3)+' ›','resume()','primary'):'<p class="ok">✓ Semua tanaman sudah diperiksa</p>')+'<h3>Atau ketuk baris</h3>')+mapHTML(gh===1,s)+(gh?'':g.beds.map(b=>'<h3>'+b.bed+'</h3><div class="grid rows">'+g.rows.map((r,i)=>{
- if(r.bed!==b.bed)return ''
+ (gh?quickSwitch():(left?btn('Lanjut di '+rowName(left.row)+' · polybag '+pad(left.j,3)+' ›','resume()','primary'):'<p class="ok">✓ Semua tanaman sudah diperiksa</p>')+'<h3>Atau ketuk baris</h3>')+mapHTML(gh===1,s)+changes()+(gh?'':'<h3>Daftar baris</h3><div class="grid rows">'+g.rows.map((r,i)=>{
  let t=stats(s,null,r.items),full=t.done===t.target
- return btn(`<div class="line"><b>${r.id}</b><small>${full?'✓ Selesai':r.n+' polybag'}</small></div><progress aria-hidden="true" max="${t.target||1}" value="${t.done}"></progress><small>${t.done}/${t.target}${t.cases?' · <span class="hot">'+t.cases+' gejala</span>':''}</small>`,'openRow('+i+')','row'+(full?' full':''))
- }).join('')+'</div>').join(''))
+ return btn(`<div class="line"><b>${rowName(r.id)}</b><small>${full?'✓ Selesai':r.n+' polybag'}</small></div><progress aria-hidden="true" max="${t.target||1}" value="${t.done}"></progress><small>${t.done}/${t.target}${t.cases?' · <span class="hot">'+t.cases+' gejala</span>':''}</small>`,'openRow('+i+')','row'+(full?' full':''))
+ }).join('')+'</div>')
  if(gh)setFull(full)
  mountMap(g,s,gh===1?'manual':'guided')
 }
@@ -157,9 +156,9 @@ function detail(){
  let r=geo().rows[row],n=Math.ceil(r.n/10),slots=configs[gh].slots
  let group=r.items.slice(seg*10*slots,(seg+1)*10*slots),part=leftover(false).length,all=leftover(true).length
  app.innerHTML=`<div class="line"><button class="icon" aria-label="Kembali ke peta" onclick="go(1)">‹</button>
- <select class="pick" aria-label="Baris" onchange="openRow(+this.value)">${options(geo().rows.map(r=>r.id),row)}</select>
+ <select class="pick" aria-label="Baris" onchange="openRow(+this.value)">${options(geo().rows.map(r=>rowName(r.id)),row)}</select>
  <form class="find" onsubmit="event.preventDefault();jump(+this.elements[0].value)"><input type="number" inputmode="numeric" aria-label="Nomor polybag" placeholder="No. 1–${r.n}" required min="1" max="${r.n}"><button>Cari</button></form></div>
- <div>${mini(stats(current(),null,r.items))}<small>${configs[gh].name} › ${r.bed} · 001 di pintu · A kiri, B kanan</small></div>
+ <div>${mini(stats(current(),null,r.items))}<small>${configs[gh].name} › ${rowName(r.id)} · 001 di pintu · A kiri, B kanan</small></div>
  ${quickSwitch()}
  <div class="grid bags">${group.filter(p=>p.slot==='A').map(p=>`<div class="bag" id="bag${p.j}"><b>${pad(p.j,3)}</b>${r.items.slice((p.j-1)*slots,p.j*slots).map(q=>{
  let o=current().obs[q.id],s=o?.s||0
@@ -170,7 +169,7 @@ function detail(){
 }
 function jump(j){openRow(row,Math.floor((j-1)/10));let b=$('#bag'+j);b.classList.add('hit');b.scrollIntoView({block:'center'})}
 function refresh(){
- if(page===1&&gh===1){$('#progress').innerHTML=mini(stats(current(),null,geo().plants));drawMap();$('#app .legend').outerHTML=legend()}
+ if(page===1&&gh===1){$('#progress').innerHTML=mini(stats(current(),null,geo().plants));drawMap();$('#app .legend').outerHTML=legend();$('#upd').outerHTML=changes()}
  else render()
 }
 function save(items,data){
@@ -183,7 +182,7 @@ function save(items,data){
  log('simpan',items.length===1?items[0].key:items.length)
  dlg.close();selected=null
  refresh()
- let what=items.length===1?items[0].row+' · '+pad(items[0].j,3)+' · '+items[0].slot:items.length+' tanaman'
+ let what=items.length===1?rowName(items[0].row)+' · '+pad(items[0].j,3)+' · '+items[0].slot:items.length+' tanaman'
  toast('✓ '+what+' · '+labels[data.s],()=>{if(commit(before)){log('urungkan',what);refresh();toast('Dibatalkan · '+what)}})
  return true
 }
@@ -197,7 +196,7 @@ function panel(i){
  let p=geo().plants[i],s=current(),old=s.obs[p.id],a=db[gh].at(-2)?.obs[p.id]
  selected=p;log('pilih',p.key);if(gh)drawMap()
  let next=!gh&&geo().plants[i+1]?.row===p.row
- let head=`<div class="line"><div><h2>${p.row} · ${pad(p.j,3)} · ${p.slot}</h2><small>${p.key} · ${p.bed} · ${configs[gh].cycle}<br>${shortDate(s.date)}</small></div><button type="button" class="icon" aria-label="Tutup" onclick="dlg.close()">✕</button></div>`
+ let head=`<div class="line"><div><h2>${rowName(p.row)} · ${pad(p.j,3)} · ${p.slot}</h2><small>${configs[gh].name} · Siklus ${configs[gh].cycle}<br>${shortDate(s.date)}</small></div><button type="button" class="icon" aria-label="Tutup" onclick="dlg.close()">✕</button></div>`
  if(old?.carried)sheet(head+'<p>Posisi ini sudah '+labels[old.s].toLowerCase()+' pada sesi sebelumnya.</p><div class="foot">'+btn('Tutup','dlg.close()')+'</div>')
  else{
  sheet(`${head}<small>Pemeriksaan lalu: <b>${describe(a)}</b></small>
@@ -248,16 +247,16 @@ function report(s,g){
  ${a?`<small>Periode lalu ${a.cases} · ${a.inc}<br>Perubahan ${diff(t.cases,a.cases)} · ${a.exam&&t.exam?(100*(t.cases/t.exam-a.cases/a.exam)).toFixed(1)+' poin persentase':'N/A'}</small>
  <div class="tiles">${tile(t.fresh,'Kasus baru')+tile(t.continued,'Berlanjut')+tile(t.gone,'Tidak lagi teramati')+tile(t.first,'Temuan pertama')+tile(t.removed,'Eradikasi baru')+tile(cumulative.size,'Kumulatif, semua gejala')}</div>`:'<small>Periode pertama · kumulatif bergejala '+cumulative.size+'</small>'}</section>
  ${t.done<t.target||a&&a.done<a.target?'<p class="warn">⚠ Pemeriksaan belum lengkap. Hasil antarperiode belum setara.</p>':''}
- <h3>Peta status</h3><div class="rwrap"><canvas id="rmap"></canvas></div><small>Geser ke samping untuk melihat seluruh GH. Polybag 001 di sisi pintu (kanan), R01 di bawah.</small>${btn('Unduh gambar peta (PNG)','downloadR()')}
+ <h3>Peta status</h3><div class="rwrap"><canvas id="rmap"></canvas></div><small>Geser ke samping untuk melihat seluruh GH. Polybag 001 di sisi pintu (kanan), B1 di bawah.</small>${btn('Unduh gambar peta (PNG)','downloadR()')}
  <h3>Perubahan penyakit${prev?' dari '+sessionName(prev,week-1):''}</h3>${updates(s,prev,g,shown)}`+
  '<h3>Status tanaman</h3><section><div>'+progress(t)+'</div><div>'+[1,2,3,4,0].map(i=>`<div class="count"><span><i class="s${i}">${marks[i]}</i>${labels[i]}</span><b>${t.count[i]}</b></div>`).join('')+'</div><small>Posisi awal '+g.plants.length+' · Hidup '+(t.exam+t.count[0])+' · Hidup diperiksa '+t.exam+'</small></section>'+
- '<h3>Per baris</h3>'+table(['Baris','Diperiksa','Kasus','Insidensi'],g.rows.map(r=>{let x=stats(s,prev,r.items,filter);return [r.id,x.done+'/'+x.target,x.cases,x.inc]}))+
+ '<h3>Per baris</h3>'+table(['Baris','Diperiksa','Kasus','Insidensi'],g.rows.map(r=>{let x=stats(s,prev,r.items,filter);return [rowName(r.id),x.done+'/'+x.target,x.cases,x.inc]}))+
  '<small>Satu tanaman dapat memiliki beberapa gejala. Perubahan kategori memakai pasangan pengamatan hidup yang valid. Gejala yang hilang tidak membuktikan bebas patogen.</small>'
  app.innerHTML+=btn('Unduh CSV untuk RStudio','downloadCsv()','primary')
  let r=g.rows.length&&$('.rwrap');drawR(s,g,configs[gh].name+' · '+sessionName(s,week));r.scrollLeft=r.scrollWidth
 }
 // Daftar perubahan per penyakit: naik paling banyak di atas
-function updates(s,prev,g,shown){
+function updates(s,prev,g,shown=[...order(),...diseases.map((d,i)=>i).filter(i=>!diseases[i].active&&used(i))]){
  let list=shown.map(i=>({i,x:stats(s,prev,g.plants,i),y:prev&&stats(prev,null,g.plants,i)})).filter(v=>v.x.cases||v.y?.cases)
  if(!list.length)return '<p class="ok">✓ Tidak ada tanaman bergejala</p>'
  list.sort((a,b)=>(b.x.cases-(b.y?.cases||0))-(a.x.cases-(a.y?.cases||0))||b.x.cases-a.x.cases)
@@ -269,3 +268,8 @@ function updates(s,prev,g,shown){
 }
 // Versi diambil dari ?v= pada alamat app.js, agar mudah dicek apakah HP sudah memuat yang terbaru
 function appVersion(){let v=(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d{12})/)||[])[1];return v?v.slice(6,8)+'/'+v.slice(4,6)+'/'+v.slice(0,4)+' '+v.slice(8,10)+'.'+v.slice(10):'lokal'}
+// Perubahan penyakit sesi berjalan dibanding sesi sebelumnya, tampil di bawah peta Scouting
+function changes(){
+ let prev=db[gh].at(-2)
+ return `<div id="upd"><h3>Perubahan penyakit${prev?' dari '+sessionName(prev,db[gh].length-2):''}</h3>${updates(current(),prev,geo())}</div>`
+}

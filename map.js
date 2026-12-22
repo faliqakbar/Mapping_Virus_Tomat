@@ -7,7 +7,7 @@ function legend(src=current()){
 function mapHTML(manual,src){
  return '<div class="map'+(page===2?' tall':'')+'"><canvas class="'+(manual?'manual':'')+'"></canvas>'+(manual?'<button class="icon whole-btn" onclick="setFull(!full)"></button>':'')+'</div>'+
  (manual?'<div class="line zoom"><div><b id="scale"></b><small id="hint"></small></div><button class="icon" aria-label="Tampilkan seluruh peta" onclick="zoomBy(0)">⤢</button><button class="icon" aria-label="Perkecil" onclick="zoomBy(.5)">−</button><button class="icon primary" aria-label="Perbesar" onclick="zoomBy(2)">+</button></div>':'')+
- legend(src)+(manual?'':'<small>Pintu di kanan, R01 di bawah. Tiap baris: A bawah, B atas. Denah relatif, tidak berskala.</small>')
+ legend(src)+(manual?'':'<small>Pintu di kanan, B1 di bawah. Tiap baris: A bawah, B atas. Denah relatif, tidak berskala.</small>')
 }
 let drawMap,zoomBy,observer,full=false
 // Peta SIM-02 memenuhi layar; bilah browser ikut disembunyikan bila didukung (iPhone tidak)
@@ -26,7 +26,7 @@ function mountMap(g,source,mode,c=configs[gh]){
  // Tanaman bisa diketuk mulai zoom 4x, atau lebih awal bila selnya sudah besar
  const ready=()=>z>=3.95||scale*g.cell>=44
  function limit(v,size,total){return size>=total?(size-total)/2:Math.min(0,Math.max(size-total,v))}
- // Peta mendatar seperti RStudio: denah tegak diputar 90°; baris tersusun tegak (R01 di bawah), pintu di kanan.
+ // Peta mendatar seperti RStudio: denah tegak diputar 90°; baris tersusun tegak (B1 di bawah), pintu di kanan.
  // Koordinat dunia putar: rx = jarak dari sisi belakang, ry = g.width - posisi baris pada denah tegak.
  function draw(){
   frame=null
@@ -36,7 +36,7 @@ function mountMap(g,source,mode,c=configs[gh]){
    scale=sx=sy=fit*z;x=limit(x,W,RW*sx);y=limit(y,H,RH*sy)
   }else{
    // Ikhtisar direntangkan: baris memenuhi lebar layar agar mudah diketuk
-   const L=38,R=8,T=6,B=6
+   const L=38,R=38,T=6,B=6
    sx=(W-L-R)/g.h;sy=(H-T-B)/RH;sx=Math.min(sx,sy*4);sy=Math.min(sy,sx*4)
    x=L-lo*sx+((W-L-R)-g.h*sx)/2;y=T+((H-T-B)-RH*sy)/2
   }
@@ -64,24 +64,25 @@ function mountMap(g,source,mode,c=configs[gh]){
    tints.forEach((c,i)=>rect(u+pad1+i*(w-2*pad1)/tints.length,v+pad1,(w-2*pad1)/tints.length,h-2*pad1,c))
    if(manual&&(w>=26||ready())){
     let ink=k>0&&k<4?'white':'#163d32'
-    if(w>=40)title([r.id+'·'+pad(p.j,3),pad(p.j,3)],u+w/2,v+h*.3,Math.min(13,w*.2),w-3,ink,k===2)
+    if(w>=40)title([rowName(r.id)+'·'+pad(p.j,3),pad(p.j,3)],u+w/2,v+h*.3,Math.min(13,w*.2),w-3,ink,k===2)
     title([p.slot+' '+marks[k],p.slot],u+w/2,v+h*(w>=40?.76:w>=26?.65:.76),w>=26?Math.min(26,w*.4):Math.max(10,w*.55),w-1,ink,k===2)
    }
    if(selected===p){ctx.lineWidth=6;ctx.strokeStyle='white';ctx.strokeRect(u,v,w,h);ctx.lineWidth=3;ctx.strokeStyle='#1665db';ctx.strokeRect(u,v,w,h)}
   }
-  // Label baris; saat peta digeser, label menempel di tepi kiri
-  const size=Math.min(11,(g.rows[0].w+c.space)*sy-1),edgeX=Math.max(X(lo)-4,32)
+  // Label B1, B2, … di kiri dan kanan; saat peta digeser, label menempel di tepi layar
+  const size=Math.min(11,(g.rows[0].w+c.space)*sy-1),lx=Math.max(X(lo)-4,32),rx=Math.min(X(base)+4,W-32)
   if(size>=7)for(let r of g.rows){
-   let top=Y(RH-r.x-r.w),band=r.w*sy
+   let top=Y(RH-r.x-r.w),band=r.w*sy,name=rowName(r.id),ty=top+band/2+size*.36
    if(top>H||top+band<0)continue
    if(X(lo)-4<32)rect(0,top-1,34,band+2,'#ffffffe8')
-   title([r.id,r.id.replace(/^R/,'')],edgeX-15,top+band/2+size*.36,size,30)
+   if(X(base)+4>W-32)rect(W-34,top-1,34,band+2,'#ffffffe8')
+   title(name,lx-15,ty,size,30);title(name,rx+15,ty,size,30)
   }
   if(manual){
    $('#scale').textContent=z.toFixed(1)+'×'
    let wx=RH-(H/2-y)/sy,near=g.rows.reduce((a,r)=>Math.abs(r.x+r.w/2-wx)<Math.abs(a.x+a.w/2-wx)?r:a)
    let j=Math.max(1,Math.min(near.n,Math.floor((base-(W/2-x)/sx-near.offset)/near.pitch)+1))
-   $('#hint').textContent=!ready()?'Perbesar peta untuk memilih tanaman':'Sekitar '+near.id+' · '+pad(near.reverse?near.n+1-j:j,3)+' — ketuk A atau B'
+   $('#hint').textContent=!ready()?'Perbesar peta untuk memilih tanaman':'Sekitar '+rowName(near.id)+' · '+pad(near.reverse?near.n+1-j:j,3)+' — ketuk A atau B'
   }
  } function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
  function size(){
@@ -177,7 +178,7 @@ function drawR(s,g,title){
  ctx.font='bold 17px Arial';let door=ctx.measureText('PINTU').width
  text(title,W-R-door-22,30,15,'right','#16332a','bold')
  text('PINTU',W-R,30,17,'right','#2f5d0a','bold')
- // R01 di bawah: gambar dari baris terakhir di atas
+ // B1 di bawah: gambar dari baris terakhir di atas
  let y=T
  for(let i=g.rows.length-1;i>=0;i--){
   let r=g.rows[i]
@@ -192,7 +193,7 @@ function drawR(s,g,title){
    ctx.strokeStyle='#8c8c8c';ctx.lineWidth=.7;ctx.strokeRect(x+.35,y+.35,cw-.7,rh-.7)
    ctx.font='8px Arial';ctx.textAlign='center';ctx.lineWidth=2.5;ctx.strokeStyle='#ffffffd0';ctx.strokeText(j,x+cw/2,y+rh/2+3);ctx.fillStyle='#333';ctx.fillText(j,x+cw/2,y+rh/2+3)
   }
-  text(r.id+' -',L-6,y+rh/2+4,11,'right');text('- '+r.id,W-R+6,y+rh/2+4,11,'left')
+  text(rowName(r.id)+' -',L-6,y+rh/2+4,11,'right');text('- '+rowName(r.id),W-R+6,y+rh/2+4,11,'left')
   y+=rh+gap+(i&&r.bed!==g.rows[i-1].bed?bedGap:0)
  }
  text('Nomor Polybag',L+maxN*cw/2,y+18,12,'center','#222','bold')
