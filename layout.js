@@ -46,7 +46,8 @@ const rowsOf=c=>c.beds.flat().map(r=>r.n)
 const locked=i=>i>=0&&db[i].some(s=>Object.keys(s.obs).length)
 function editGh(i){
  let c=configs[i]
- form0=c?{name:c.name,rows:rowsOf(c),slots:c.slots}:{name:'GH '+(configs.length+1),rows:Array(12).fill(40),slots:2}
+ // Satu polybag selalu 2 tanaman (A dan B)
+ form0=c?{name:c.name,rows:rowsOf(c),slots:2}:{name:'GH '+(configs.length+1),rows:Array(12).fill(40),slots:2}
  editing=i;tab=1;go(3)
 }
 function ghList(){
@@ -60,9 +61,9 @@ function ghEditor(){
  app.innerHTML=tabs()+`<div class="line start"><button class="icon" aria-label="Kembali ke daftar GH" onclick="editing=null;builder()">‹</button><div><h1>${editing<0?'Tambah GH':'Ubah GH'}</h1><small>${editing<0?'Sesi 1 dimulai hari ini setelah disimpan.':esc(configs[editing].name)}</small></div></div>
  ${lock?'<p class="warn">GH ini sudah punya catatan, jadi hanya nama yang bisa diubah. Untuk denah lain, tambahkan GH baru atau hapus datanya lewat menu ⋮.</p>':''}
  <div id="editor"><section><label>Nama GH<input id="ghName" required maxlength="40" value="${esc(form0.name)}" oninput="form0.name=this.value;preview()"></label>
- <div class="grid"><label>Jumlah baris<input type="number" inputmode="numeric" required min="1" max="60" value="${form0.rows.length}" ${off} oninput="setRows(this)"></label>
- <label>Tanaman per polybag<select ${off} onchange="form0.slots=+this.value+1;preview()">${options(['1 (A)','2 (A, B)','3 (A–C)','4 (A–D)'],form0.slots-1)}</select></label></div>
- <div class="grid"><label>Polybag per baris<input id="allN" type="number" inputmode="numeric" min="1" max="300" value="${form0.rows[0]}" ${off}></label><button type="button" class="fillrow" ${off} onclick="setAll()">Terapkan ke semua baris</button></div></section>
+ <label>Jumlah baris<input type="number" inputmode="numeric" required min="1" max="60" value="${form0.rows.length}" ${off} oninput="setRows(this)"></label>
+ <div class="grid"><label>Polybag per baris<input id="allN" type="number" inputmode="numeric" min="1" max="300" value="${form0.rows[0]}" ${off}></label><button type="button" class="fillrow" ${off} onclick="setAll()">Terapkan ke semua baris</button></div>
+ <small>Setiap polybag berisi 2 tanaman: A dan B.</small></section>
  <details ${same?'':'open'}><summary>Polybag tiap baris<small>bila panjang baris berbeda</small></summary><div class="in"><div class="grid rowsn" id="rowsN">${rowInputs(lock)}</div></div></details></div>
  <h3 id="total" role="status"></h3><div class="map"><canvas></canvas></div><small>Pratinjau sama seperti peta Scouting: polybag 001 di sisi pintu (kanan), B1 di bawah.</small>
  ${btn('Simpan GH','saveGh()','primary')}${editing>=0&&configs.length>1?btn('Hapus GH ini','removeGh()','danger'):''}`

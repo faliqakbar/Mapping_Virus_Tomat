@@ -51,10 +51,10 @@ const downloadLog=()=>download('petak-log.json',JSON.stringify(logs),'applicatio
 // Satu baris per tanaman per sesi, siap dibaca read.csv() di RStudio
 function csv(){
  const cell=v=>/[",\r\n]/.test(v=String(v??''))?'"'+v.replaceAll('"','""')+'"':v
- let lines=[['sesi','tanggal','gh','siklus','bedengan','baris','polybag','tanaman','status','gejala','catatan','alasan_eradikasi','tanggal_eradikasi','terbawa_sesi_lalu','diperbarui']]
+ let lines=[['sesi','tanggal','gh','siklus','baris','polybag','tanaman','status','gejala','catatan','alasan_eradikasi','tanggal_eradikasi','terbawa_sesi_lalu','diperbarui']]
  for(let s of db[gh])for(let p of geo().plants){
   let o=s.obs[p.id]
-  lines.push([s.id,s.date,configs[gh].id,configs[gh].cycle,p.bed,p.row,p.j,p.slot,labels[o?.s||0],(o?.d||[]).map(i=>diseases[i].name).join('; '),o?.note,o?.reason,o?.removed,o?.carried?'ya':'tidak',o?.updated])
+  lines.push([s.id,s.date,configs[gh].id,configs[gh].cycle,rowName(p.row),p.j,p.slot,labels[o?.s||0],(o?.d||[]).map(i=>diseases[i].name).join('; '),o?.note,o?.reason,o?.removed,o?.carried?'ya':'tidak',o?.updated])
  }
  return lines.map(l=>l.map(cell).join(',')).join('\n')+'\n'
 }

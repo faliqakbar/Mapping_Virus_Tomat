@@ -5,20 +5,20 @@ let diseases=[...diseaseList,['Lainnya','#e040fb']].map(([name,color])=>({name,c
 const labels=['Belum diperiksa','Tanpa gejala','Bergejala','Eradikasi','Kosong']
 const colors=['#d7dfdd','#219465','#da4445','#48555c','#ffffff']
 const methods=['Guided Row Scouting','Manual Zoom Mapping']
-// Nama tampilan baris: R03 → B3 (satu bedengan = satu baris). ID data tetap R03 agar catatan lama aman.
+// Nama tampilan baris: R03 → B3 (B = Baris). ID data tetap R03 agar catatan lama aman.
 const rowName=id=>/^R\d+$/.test(id)?'B'+ +id.slice(1):id
 const pad=(n,l=2)=>String(n).padStart(l,'0')
 const today=()=>new Date().toLocaleDateString('sv-SE')
 const stamp=()=>new Date().toISOString()
 const pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'N/A'
 const relative=(a,b)=>b?pct(a-b,b):a?'kasus baru dari 0':'—'
-// GH baru: satu bedengan = satu baris, jarak seragam; rows = jumlah polybag per baris (B1, B2, …)
+// GH baru: jarak antarbaris seragam; rows = jumlah polybag per baris (B1, B2, …); satu polybag = 2 tanaman (A, B)
 function makeGh(name,rows,slots,id,store){
  return {...master(),id,name,store,slots,planting:today(),beds:rows.map((n,i)=>[{id:'R'+pad(i+1),n,pitch:14,offset:0,reverse:false}])}
 }
 function master(){
  return {id:'SIM-02',name:'GH SIM-02',store:'petak0',mode:1,farm:'Kebun',crop:'Tomat',cycle:'T26',planting:'2026-10-01',version:1,slots:2,door:50,gap:6,orientation:'Pintu di bawah',unit:'relatif',margin:14,cell:10,space:6,
- beds:[50,48,45,50,38,30].map((n,i)=>[0,1].map(j=>({id:'R'+pad(i*2+j+1),n,pitch:14,offset:0,reverse:false})))}
+ beds:[50,50,48,48,45,45,50,50,38,38,30,30].map((n,i)=>[{id:'R'+pad(i+1),n,pitch:14,offset:0,reverse:false}])}
 }
 function geometry(c){
  let {margin,cell,space,slots}=c,w=slots*cell,x=margin,h=0,plants=[],rows=[]
