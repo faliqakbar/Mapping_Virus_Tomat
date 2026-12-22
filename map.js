@@ -202,7 +202,7 @@ function drawR(s,g,title,prev){
   head=wrap('Perubahan penyakit dari '+sessionName(prev,db[gh].indexOf(prev)),W-40,'bold 13px Arial')
   sum=wrap('Total tanaman bergejala: '+all.cases+' (lalu '+was.cases+')   '+sign(dt)+' ('+relative(all.cases,was.cases)+')   ·   insidensi '+all.inc+' (lalu '+was.inc+')',W-40,'bold 12px Arial')
   rowsCh=ch.map(c=>{let l=wrap(short(diseases[c.i].name),nameW,'bold 12px Arial');return {c,l,h:Math.max(22,l.length*16+6)}})
-  if(uneven)note=wrap('Catatan: pemeriksaan belum lengkap, perbandingan antarsesi belum setara.',tw,'11px Arial')
+  if(uneven)note=wrap('Catatan: pemeriksaan belum lengkap, perbandingan antarpengamatan belum setara.',tw,'11px Arial')
   changeH=head.length*17+9+sum.length*16+8+24+(rowsCh.length?rowsCh.reduce((a,r)=>a+r.h,0):22)+note.length*15+12
  }
  const H=T+bodyH+44+28+legH+12+changeH,ratio=2
@@ -250,13 +250,13 @@ function drawR(s,g,title,prev){
  })
  y+=28
  ctx.strokeStyle='#ccd6cf';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(20,y-14);ctx.lineTo(W-20,y-14);ctx.stroke()
- if(!prev){text('Periode pertama: belum ada sesi pembanding.',W/2,y+6,12,'center','#555');return}
+ if(!prev){text('Pengamatan pertama: belum ada pengamatan pembanding.',W/2,y+6,12,'center','#555');return}
  head.forEach((t,n)=>text(t,W/2,y+6+n*17,13,'center','#222','bold'));y+=head.length*17+9
  sum.forEach((t,n)=>text(t,W/2,y+6+n*16,12,'center',tone(dt),'bold'));y+=sum.length*16+8
  // Kolom: nama rata kiri, angka rata kanan pada tepi kolomnya
  ;['Penyakit','Lalu','Kini','Perubahan','Kasus baru','Insidensi'].forEach((h,k)=>text(h,colX[k],y,11.5,k?'right':'left','#555','bold'))
  y+=8;ctx.beginPath();ctx.moveTo(tx,y);ctx.lineTo(tx+tw,y);ctx.stroke();y+=16
- if(!rowsCh.length){text('Tidak ada tanaman bergejala pada kedua sesi.',tx,y,12,'left','#555');y+=22}
+ if(!rowsCh.length){text('Tidak ada tanaman bergejala pada kedua pengamatan.',tx,y,12,'left','#555');y+=22}
  for(let {c:{i,x,y:b},l,h} of rowsCh){
   let d=x.cases-b.cases
   fill(colX[0],y-11,13,13,[diseases[i].color]);ctx.strokeStyle='#555';ctx.lineWidth=.8;ctx.strokeRect(colX[0],y-11,13,13)
@@ -271,4 +271,70 @@ function drawR(s,g,title,prev){
 function downloadR(){
  let name=configs[gh].name+' '+sessionName(db[gh][week],week).replace(/[^\w\- ]+/g,'')+'.png'
  $('#rmap').toBlob(b=>{download(name,b,'image/png');toast('Gambar diunduh')})
+}
+// Rekap perkembangan penyakit P1…Pn sampai pengamatan yang dipilih: jumlah tanaman per status/penyakit,
+// persentase dari seluruh tanaman GH, dan perubahan dari pengamatan sebelumnya
+const monthName=d=>new Date(d+'T00:00').toLocaleDateString('id-ID',{month:'long'})
+const num=n=>n.toLocaleString('id-ID')
+const share=(n,total)=>(total?100*n/total:0).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+'%'
+function recap(list=db[gh].slice(0,week+1),g=geo()){
+ const total=g.plants.length,count=(s,f)=>g.plants.reduce((a,p)=>a+(f(s.obs[p.id])?1:0),0)
+ const seen=[...new Set(list.flatMap(s=>Object.values(s.obs).flatMap(o=>o.s===2?o.d:[])))].sort((a,b)=>diseases[a].note-diseases[b].note||a-b)
+ let rows=[{label:'Sehat',f:o=>o?.s===1},...seen.map(i=>({label:short(diseases[i].name),color:diseases[i].color,f:o=>o?.s===2&&o.d.includes(i)})),
+  {label:'Eradikasi',f:o=>o?.s===3},{label:'Kosong',f:o=>o?.s===4,opt:true},{label:'Belum diperiksa',f:o=>!o?.s,opt:true}]
+ // Kosong dan Belum diperiksa hanya tampil bila pernah ada
+ rows=rows.map(r=>({...r,n:list.map(s=>count(s,r.f))})).filter(r=>!r.opt||r.n.some(Boolean))
+ return {heads:list.map(s=>'P'+s.id+' ('+monthName(s.date)+')'),rows,total}
+}
+function recapCell(r,k,total){
+ let n=r.n[k],t=num(n)+' ('+share(n,total)+')'
+ if(!k)return t
+ let d=n-r.n[k-1]
+ return (d>0?'+'+num(d):d<0?'−'+num(-d):'0')+' → '+t
+}
+function recapHTML(){
+ let {heads,rows,total}=recap()
+ return '<div class="recap-wrap"><table class="recap"><thead><tr><th>Status tanaman</th>'+heads.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+
+ rows.map(r=>'<tr><th>'+(r.color?'<i class="dot" style="background:'+esc(r.color)+'"></i>':'')+esc(r.label)+'</th>'+r.n.map((n,k)=>'<td>'+recapCell(r,k,total)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+}
+// Gambar tabel: kolom pengamatan dipecah menjadi beberapa blok (maks. 6 per blok) agar tetap terbaca saat pengamatan banyak
+function drawRecap(el=document.createElement('canvas')){
+ let {heads,rows,total}=recap(),ctx=el.getContext('2d'),ratio=2
+ const F='15px Arial',B='bold 15px Arial',pad=12,rh=31,hh=33,M=24,gapB=26
+ const w=(t,f)=>{ctx.font=f;return ctx.measureText(t).width}
+ const cells=rows.map(r=>r.n.map((n,k)=>recapCell(r,k,total)))
+ const firstW=Math.ceil(Math.max(w('Status tanaman',B),...rows.map(r=>w(r.label,F)+(r.color?22:0)))+2*pad)
+ const colW=Math.ceil(Math.max(...heads.map(h=>w(h,B)),...cells.flat().map(t=>w(t,F)))+2*pad)
+ let per=Math.max(1,Math.min(6,Math.floor((1400-2*M-firstW)/colW))),blocks=Math.ceil(heads.length/per)
+ per=Math.ceil(heads.length/blocks)
+ const title=configs[gh].name+' · Rekap perkembangan penyakit'
+ const sub='Jumlah tanaman (persentase dari '+num(total)+' tanaman) · angka sebelum panah = perubahan dari pengamatan sebelumnya'
+ const W=Math.ceil(Math.max(2*M+firstW+per*colW,w(title,'bold 19px Arial')+2*M,w(sub,'13px Arial')+2*M))
+ const T=70,blockH=hh+rows.length*rh,H=T+blocks*blockH+(blocks-1)*gapB+M
+ el.width=W*ratio;el.height=H*ratio;ctx.setTransform(ratio,0,0,ratio,0,0)
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
+ const text=(t,x,y,f,align='left',color='#222')=>{ctx.font=f;ctx.textAlign=align;ctx.fillStyle=color;ctx.fillText(t,x,y)}
+ text(title,M,32,'bold 19px Arial','left','#16332a');text(sub,M,54,'13px Arial','left','#555')
+ for(let b=0;b<blocks;b++){
+  let cols=heads.slice(b*per,(b+1)*per),x0=M,y0=T+b*(blockH+gapB),bw=firstW+cols.length*colW
+  ctx.fillStyle='#7f7f7f';ctx.fillRect(x0,y0,bw,hh)
+  text('Status tanaman',x0+pad,y0+hh/2+5,B,'left','#fff')
+  cols.forEach((h,c)=>text(h,x0+firstW+c*colW+colW/2,y0+hh/2+5,B,'center','#fff'))
+  rows.forEach((r,i)=>{
+   let y=y0+hh+i*rh,lx=x0+pad
+   if(r.color){ctx.fillStyle=r.color;ctx.fillRect(lx,y+rh/2-7,14,14);lx+=22}
+   text(r.label,lx,y+rh/2+5,F)
+   cols.forEach((h,c)=>text(cells[i][b*per+c],x0+firstW+c*colW+colW/2,y+rh/2+5,F,'center'))
+  })
+  // Garis tabel
+  ctx.strokeStyle='#bfbfbf';ctx.lineWidth=1;ctx.beginPath()
+  for(let i=1;i<=rows.length;i++){let y=y0+hh+i*rh+.5;ctx.moveTo(x0,y);ctx.lineTo(x0+bw,y)}
+  for(let c=0;c<=cols.length;c++){let x=x0+firstW+c*colW+.5;ctx.moveTo(x,y0);ctx.lineTo(x,y0+blockH)}
+  ctx.moveTo(x0+.5,y0);ctx.lineTo(x0+.5,y0+blockH);ctx.stroke()
+ }
+ return el
+}
+function downloadRecap(){
+ let list=db[gh].slice(0,week+1),name=configs[gh].name+' rekap P1'+(list.length>1?'-P'+list.at(-1).id:'')+'.png'
+ drawRecap().toBlob(b=>{download(name,b,'image/png');toast('Tabel rekap diunduh')})
 }

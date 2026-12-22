@@ -52,14 +52,14 @@ function editGh(i){
  editing=i;tab=1;go(3)
 }
 function ghList(){
- app.innerHTML=tabs()+'<div><h1>Daftar GH</h1><small>Semua GH memakai Manual Zoom Mapping. Tiap GH punya sesi dan catatan sendiri.</small></div><section>'+
+ app.innerHTML=tabs()+'<div><h1>Daftar GH</h1><small>Semua GH memakai Manual Zoom Mapping. Tiap GH punya pengamatan dan catatan sendiri.</small></div><section>'+
  configs.map((c,i)=>{let g=maps[i];return `<div class="line"><div><b>${esc(c.name)}</b><small>${g.rows.length} baris · ${g.plants.length/c.slots} polybag · ${g.plants.length.toLocaleString('id-ID')} tanaman${hasRecords(i)?' · ada catatan':''}</small></div>${btn('Ubah','editGh('+i+')')}</div>`}).join('')+'</section>'+
  btn('+ Tambah GH','editGh(-1)','primary')
 }
 const rowInputs=()=>form0.rows.map((n,i)=>`<label>B${i+1}<input type="number" inputmode="numeric" required min="1" max="${maxBags}" value="${n}" oninput="form0.rows[${i}]=form0.keep[${i}]=+this.value;preview()"></label>`).join('')
 function ghEditor(){
  let same=form0.rows.every(n=>n===form0.rows[0])
- app.innerHTML=tabs()+`<div class="line start"><button class="icon" aria-label="Kembali ke daftar GH" onclick="editing=null;builder()">‹</button><div><h1>${editing<0?'Tambah GH':'Ubah GH'}</h1><small>${editing<0?'Sesi 1 dimulai hari ini setelah disimpan.':esc(configs[editing].name)}</small></div></div>
+ app.innerHTML=tabs()+`<div class="line start"><button class="icon" aria-label="Kembali ke daftar GH" onclick="editing=null;builder()">‹</button><div><h1>${editing<0?'Tambah GH':'Ubah GH'}</h1><small>${editing<0?'Pengamatan P1 dimulai hari ini setelah disimpan.':esc(configs[editing].name)}</small></div></div>
  ${hasRecords(editing)?'<p class="warn">GH ini sudah punya catatan. Baris dan polybag bisa ditambah kapan saja; catatan lama tetap di tempatnya. Mengurangi hanya bisa untuk baris atau polybag yang belum punya catatan.</p>':''}
  <div id="editor"><section><label>Nama GH<input id="ghName" required maxlength="40" value="${esc(form0.name)}" oninput="form0.name=this.value;preview()"></label>
  <label>Jumlah baris</label><div class="line stepper"><button type="button" class="icon" aria-label="Kurangi satu baris" onclick="stepRows(-1)">−</button><input id="rowCount" aria-label="Jumlah baris" type="number" inputmode="numeric" required min="1" max="${maxRows}" value="${form0.rows.length}" oninput="setRows(this)"><button type="button" class="icon" aria-label="Tambah satu baris" onclick="stepRows(1)">+</button></div>
@@ -132,7 +132,7 @@ function saveGh(){
 }
 function removeGh(){
  let i=editing,c=configs[i]
- ask('Hapus '+esc(c.name)+'?','GH ini beserta semua sesi dan catatannya akan dihapus dari HP ini. Unduh CSV dulu bila perlu. Tindakan ini tidak bisa dibatalkan.','Hapus GH',()=>{
+ ask('Hapus '+esc(c.name)+'?','GH ini beserta semua pengamatan dan catatannya akan dihapus dari HP ini. Unduh CSV dulu bila perlu. Tindakan ini tidak bisa dibatalkan.','Hapus GH',()=>{
   let list=configs.filter((v,k)=>k!==i)
   if(!write('petakGH',list))return
   drop(c.store);configs=list;maps.splice(i,1);db.splice(i,1)
