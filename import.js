@@ -16,23 +16,45 @@ function parseCsv(text){
  if(f||row.length){row.push(f);rows.push(row)}
  return rows.filter(r=>r.some(v=>v.trim()))
 }
-// Satu file → daftar {gh, blok, baris, bag, weeks:{N:[tanaman1, tanaman2]}}
+// Satu file → daftar {gh, blok, baris, bag, slots, guess, weeks:{N:[tanaman1, tanaman2]}}
+// Format yang dikenali:
+// - per minggu Sisi_Kiri/Sisi_Kanan (GH9, GH11, GH24, GH31, GH35). Baris "1a"/"1A" = baris 1 di blok A.
+//   Minggu dari nama file (…Minggu_2…), atau kolom Minggu; file tanpa nomor minggu dianggap Minggu 1.
+//   Polybag berisi 1 tanaman (Jumlah_Tanaman/Tanaman_Per_Polybag = 1): tanaman A = Status_Tanaman_Tunggal, B = kosong.
+// - rekap lebar tanaman_1_mingguN/tanaman_2_mingguN (GH27)
+// - satu status per polybag: blok, baris, no_polybag, status, kategori (GH1) → 1 posisi per polybag
 function readSource(file,text){
  let [head,...rows]=parseCsv(text)
  if(!head)throw file+': file kosong'
  let col={};head.forEach((k,i)=>col[k.trim().toLowerCase()]=i)
- let ghName=(/^(GH[^_\s]*)/i.exec(file)||[])[1]||''
+ let ghName=((/GH\s*\d+[A-Za-z]?/i.exec(file)||[''])[0]).replace(/\s+/g,'').toUpperCase()
+ let fw=+(/minggu[_\s-]*(\d+)/i.exec(file)||[])[1]||0
+ const rowOf=v=>{let m=/^\s*(\d+)\s*([A-Za-z]?)\s*$/.exec(v||'');return m?{baris:+m[1],blok:m[2].toUpperCase()}:{baris:NaN,blok:''}}
+ const get=(r,k)=>k in col?(r[col[k]]||'').trim():''
  if('sisi_kiri' in col&&'sisi_kanan' in col){
-  let w=+(/minggu[_\s-]*(\d+)/i.exec(file)||[])[1]
-  if(!w)throw file+': nomor minggu tidak ada di nama file (contoh: GH9_Master_Minggu_2.csv)'
-  return rows.map(r=>({gh:(r[col.gh]||ghName).trim(),blok:'',baris:+r[col.baris],bag:+r[col.nomor_polybag],weeks:{[w]:[r[col.sisi_kiri],r[col.sisi_kanan]]}}))
+  return rows.map(r=>{
+   let {baris,blok}=rowOf(r[col.baris]),w=fw||+get(r,'minggu')||1
+   let one=(get(r,'jumlah_tanaman')||get(r,'tanaman_per_polybag'))==='1'
+   let pair=one?[get(r,'status_tanaman_tunggal')||get(r,'sisi_kiri')||get(r,'sisi_kanan')||'Sehat','Tidak ada tanaman']:[get(r,'sisi_kiri'),get(r,'sisi_kanan')]
+   return {gh:get(r,'gh').toUpperCase()||ghName,blok,baris,bag:+r[col.nomor_polybag],slots:2,guess:!fw&&!get(r,'minggu'),weeks:{[w]:pair}}
+  })
  }
  let weeks=head.map(k=>+(/^tanaman_1_minggu(\d+)$/i.exec(k.trim())||[])[1]).filter(Boolean)
  if(weeks.length&&'baris' in col&&'no_polybag' in col){
   return rows.map(r=>{
-   let o={gh:ghName,blok:(r[col.blok]||'').trim(),baris:+r[col.baris],bag:+r[col.no_polybag],weeks:{}}
+   let o={gh:ghName,blok:get(r,'blok'),baris:+r[col.baris],bag:+r[col.no_polybag],slots:2,weeks:{}}
    for(let w of weeks)o.weeks[w]=[r[col['tanaman_1_minggu'+w]],r[col['tanaman_2_minggu'+w]]]
    return o
+  })
+ }
+ if('kategori' in col&&'status' in col&&'no_polybag' in col){
+  let w=fw||1
+  return rows.map(r=>{
+   let st=get(r,'status'),k=get(r,'kategori')
+   let v=/^tidak ada tanaman/i.test(st)?'Tidak ada tanaman'
+    :/^eradikasi/i.test(st)?(k&&!/^eradikasi$/i.test(k)?k+' - Eradikasi':'Eradikasi')
+    :!k||/^tidak tercatat/i.test(k)?'Sehat':k
+   return {gh:ghName,blok:get(r,'blok'),baris:+r[col.baris],bag:+r[col.no_polybag],slots:1,guess:!fw,weeks:{[w]:[v]}}
   })
  }
  throw file+': format kolom tidak dikenal'
@@ -66,7 +88,8 @@ function importGroups(sources){
  let groups={}
  for(let r of sources){
   if(!r.gh||!r.baris||!r.bag)continue
-  let g=groups[r.gh]??={name:r.gh,plants:{},weeks:new Set()},k=r.blok+'|'+r.baris+'|'+r.bag
+  let g=groups[r.gh]??={name:r.gh,plants:{},weeks:new Set(),slots:r.slots,guess:false},k=r.blok+'|'+r.baris+'|'+r.bag
+  g.slots=Math.max(g.slots,r.slots);if(r.guess)g.guess=true
   let p=g.plants[k]??={blok:r.blok,baris:r.baris,bag:r.bag,weeks:{}}
   for(let w in r.weeks){p.weeks[w]=r.weeks[w];g.weeks.add(+w)}
  }
@@ -77,7 +100,9 @@ function importGroups(sources){
    for(let p of Object.values(g.plants))if(p.blok===b)rows[p.baris-1]=Math.max(rows[p.baris-1]||0,p.bag)
    return {key:bi?'K'+(bi+1):'',name:b,flip:true,rows:Array.from(rows,n=>n||1)}
   })
-  return {...g,blocks,weeks:[...g.weeks].sort((a,b)=>a-b)}
+  // Dua blok dengan jumlah baris sama tetapi panjang sangat berbeda (seperti GH35): susun bertumpuk
+  let len=blocks.map(b=>Math.max(...b.rows)),stack=blocks.length===2&&blocks[0].rows.length===blocks[1].rows.length&&Math.max(...len)>=1.5*Math.min(...len)
+  return {...g,blocks,stack,weeks:[...g.weeks].sort((a,b)=>a-b)}
  })
 }
 // Bangun daftar pengamatan untuk satu GH. Nilai yang sama dengan minggu lalu tetap "terbawa".
@@ -87,13 +112,15 @@ function importSessions(group,c,list,added){
  const same=(a,b)=>a.s===b.s&&a.d.length===b.d.length&&a.d.every(i=>b.d.includes(i))&&(a.note||'')===(b.note||'')
  for(let w of group.weeks){
   // targets (daftar tanaman yang bisa diubah) tidak ditampilkan di mana pun; dikosongkan agar hemat ruang penyimpanan
+  // Nomor pengamatan = nomor minggu (Minggu 2 = P2), sama dengan rekap/PPT
   let s=session(g,date,prev)
-  s.label='Minggu '+w
+  s.id=w;s.previous=prev?.id;s.label='Minggu '+w
   for(let p of Object.values(group.plants)){
    let bi=group.blocks.findIndex(b=>b.name===p.blok),pair=p.weeks[w]
    if(!pair)continue
    pair.forEach((txt,k)=>{
     let id=ids[bi+'|'+p.baris+'|'+p.bag+'|'+'AB'[k]];if(!id)return
+    if(c.slots===1&&k)return
     let v=importStatus(txt,list,added),old=s.obs[id]
     // Eradikasi tanpa nama penyakit: pakai penyakit minggu sebelumnya
     if(v?.s===3&&!v.d.length&&prev?.obs[id]?.d?.length)v.d=prev.obs[id].d.slice()
@@ -117,13 +144,13 @@ async function importFiles(files){
   let list=diseases.map(d=>({...d})),added=[]
   pending=groups.map(gr=>{
    let i=configs.findIndex(c=>c.name.trim().toLowerCase()===gr.name.toLowerCase())
-   let id=i>=0?configs[i].id:newId(),c=makeGh(gr.name,gr.blocks,2,id,i>=0?configs[i].store:'petak-'+id,{side:'none',at:.5},{showNames:true})
-   if(i>=0)c={...configs[i],blocks:c.blocks,slots:2};delete c.beds
+   let id=i>=0?configs[i].id:newId(),c=makeGh(gr.name,gr.blocks,gr.slots,id,i>=0?configs[i].store:'petak-'+id,{side:'none',at:.5},{showNames:true,stack:gr.stack})
+   if(i>=0)c={...configs[i],blocks:c.blocks,slots:gr.slots,stack:c.stack};delete c.beds
    let data=importSessions(gr,c,list,added),t=stats(data.at(-1),null,geometry(c).plants)
    return {i,c,data,t,gr}
   })
   pending.list=list;pending.added=[...new Set(added)]
-  sheet('<h2>Impor data CSV</h2>'+pending.map(p=>`<section><b>${esc(p.c.name)}</b>${p.i>=0?' <span class="tag">ganti data lama</span>':''}<small>${p.gr.blocks.length>1?p.gr.blocks.length+' blok · ':''}${p.gr.blocks.reduce((a,b)=>a+b.rows.length,0)} baris · ${num(Object.keys(p.gr.plants).length)} polybag<br>${p.data.length} pengamatan: Minggu ${p.gr.weeks[0]}${p.gr.weeks.length>1?'–'+p.gr.weeks.at(-1):''} → P1–P${p.data.length}<br>Minggu ${p.gr.weeks.at(-1)}: ${num(p.t.count[2])} bergejala · ${num(p.t.count[3])} eradikasi · ${num(p.t.count[1])} sehat${p.t.count[4]?' · '+num(p.t.count[4])+' kosong':''}</small></section>`).join('')+
+  sheet('<h2>Impor data CSV</h2>'+pending.map(p=>`<section><b>${esc(p.c.name)}</b>${p.i>=0?' <span class="tag">ganti data lama</span>':''}<small>${p.gr.blocks.length>1?p.gr.blocks.length+' blok · ':''}${p.gr.blocks.reduce((a,b)=>a+b.rows.length,0)} baris · ${num(Object.keys(p.gr.plants).length)} polybag${p.gr.slots===1?' · 1 posisi per polybag':''}<br>${p.data.length} pengamatan: Minggu ${p.gr.weeks.join(', ')} → P${p.gr.weeks[0]}${p.gr.weeks.length>1?'–P'+p.gr.weeks.at(-1):''}${p.gr.guess?' (file tanpa nomor minggu = Minggu 1)':''}<br>Minggu ${p.gr.weeks.at(-1)}: ${num(p.t.count[2])} bergejala · ${num(p.t.count[3])} eradikasi · ${num(p.t.count[1])} sehat${p.t.count[4]?' · '+num(p.t.count[4])+' kosong':''}</small></section>`).join('')+
    (pending.added.length?`<p>Penyakit baru ditambahkan: ${pending.added.map(esc).join(', ')}</p>`:'')+
    `<small>${pending.some(p=>p.i>=0)?'GH dengan nama yang sama akan diganti seluruh pengamatannya. ':''}Tanggal tiap pengamatan diisi hari ini; label minggu dari file. Denah bisa diubah lagi di Pengaturan → GH.</small><div class="foot">${btn('Batal','dlg.close()')}${btn('Impor','applyImport()','primary')}</div>`)
  }catch(e){toast('Impor gagal: '+(e.message||e));console.error(e)}

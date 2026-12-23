@@ -47,7 +47,7 @@ const formBlock=b=>({key:b.key,name:b.name,flip:!!b.flip,rows:b.rows.slice(),kee
 function editGh(i){
  let c=configs[i]
  // Satu polybag selalu 2 tanaman (A dan B); keep menyimpan isian baris yang sempat dikurangi saat mengetik
- form0=c?{name:c.name,slots:2,blocks:blocksOf(c).map(formBlock),door:{...doorOf(c)},stack:!!c.stack,showNames:c.showNames!==false,title:c.title||''}
+ form0=c?{name:c.name,slots:c.slots||2,blocks:blocksOf(c).map(formBlock),door:{...doorOf(c)},stack:!!c.stack,showNames:c.showNames!==false,title:c.title||''}
   :{name:'GH '+(configs.length+1),slots:2,blocks:[formBlock({key:'',name:'',rows:Array(12).fill(40)})],door:{side:'top',at:1},stack:false,showNames:true,title:''}
  editing=i;tab=1;go(3)
 }
@@ -74,7 +74,7 @@ function ghEditor(){
  let d=form0.door
  app.innerHTML=tabs()+`<div class="line start"><button class="icon" aria-label="Kembali ke daftar GH" onclick="editing=null;builder()">‹</button><div><h1>${editing<0?'Tambah GH':'Ubah GH'}</h1><small>${editing<0?'Pengamatan P1 dimulai hari ini setelah disimpan.':esc(configs[editing].name)}</small></div></div>
  ${hasRecords(editing)?'<p class="warn">GH ini sudah punya catatan. Baris, polybag dan blok bisa ditambah kapan saja; catatan lama tetap di tempatnya. Mengurangi hanya bisa untuk bagian yang belum punya catatan.</p>':''}
- <div id="editor"><section><label>Nama GH<input id="ghName" required maxlength="40" value="${esc(form0.name)}" oninput="form0.name=this.value;preview()"></label><label>Judul peta laporan (opsional)<input id="ghTitle" maxlength="80" placeholder="mis. Pemetaan penyakit pada tanaman tomat beef" value="${esc(form0.title)}" oninput="form0.title=this.value"></label><small>Setiap polybag berisi 2 tanaman: A dan B. Maksimal ${maxRows} baris, ${maxBags} polybag per baris.</small></section>
+ <div id="editor"><section><label>Nama GH<input id="ghName" required maxlength="40" value="${esc(form0.name)}" oninput="form0.name=this.value;preview()"></label><label>Judul peta laporan (opsional)<input id="ghTitle" maxlength="80" placeholder="mis. Pemetaan penyakit pada tanaman tomat beef" value="${esc(form0.title)}" oninput="form0.title=this.value"></label><small>${form0.slots===1?'Setiap polybag dicatat sebagai 1 posisi.':'Setiap polybag berisi 2 tanaman: A dan B.'} Maksimal ${maxRows} baris, ${maxBags} polybag per baris.</small></section>
  ${form0.blocks.map(blockHTML).join('')}
  ${form0.blocks.length>1?`<section><b>Susunan blok</b><label>Letak blok<select id="stack" onchange="form0.stack=this.value==='1';preview()">${options(['Berdampingan (kiri – kanan)','Bertumpuk (atas – bawah)'],form0.stack?1:0)}</select></label><label class="check"><input id="showNames" type="checkbox" ${form0.showNames?'checked':''} onchange="form0.showNames=this.checked;preview()">Tampilkan nama blok di peta</label></section>`:''}
  ${btn('+ Tambah blok','addBlock()')}
@@ -150,7 +150,7 @@ function blocked(){
  return ''
 }
 const look=()=>({stack:form0.stack,showNames:form0.showNames,title:form0.title})
-function draftGh(){return makeGh(form0.name.trim(),form0.blocks,2,'PREVIEW','',{...form0.door},look())}
+function draftGh(){return makeGh(form0.name.trim(),form0.blocks,form0.slots,'PREVIEW','',{...form0.door},look())}
 function preview(){
  let name=form0.name.trim(),bags=form0.blocks.reduce((a,b)=>a+b.rows.reduce((x,n)=>x+n,0),0),plants=bags*form0.slots
  let names=form0.blocks.map(b=>b.name.trim().toLowerCase())
@@ -167,7 +167,7 @@ function newId(){let id;do id='GH-'+Date.now().toString(36).slice(-4).toUpperCas
 function saveGh(){
  if(!preview()){$('#total').scrollIntoView({block:'center'});return toast($('#total').textContent)}
  let i=editing,name=form0.name.trim(),old=configs[i],list=configs.slice(),id=old?.id||newId()
- let fresh=makeGh(name,form0.blocks,2,id,old?.store||'petak-'+id,{...form0.door},look()),c=old?{...old,name,slots:2,blocks:fresh.blocks,door:fresh.door,stack:fresh.stack,showNames:fresh.showNames,title:fresh.title}:fresh
+ let fresh=makeGh(name,form0.blocks,form0.slots,id,old?.store||'petak-'+id,{...form0.door},look()),c=old?{...old,name,slots:form0.slots,blocks:fresh.blocks,door:fresh.door,stack:fresh.stack,showNames:fresh.showNames,title:fresh.title}:fresh
  delete c.beds
  if(i<0)list.push(c);else list[i]=c
  let k=i<0?list.length-1:i,g=geometry(c),data,added=0
