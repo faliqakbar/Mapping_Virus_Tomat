@@ -65,8 +65,10 @@ function mountMap(g,source,mode,c=configs[gh]){
    tints.forEach((c,i)=>rect(u+pad1+i*(w-2*pad1)/tints.length,v+pad1,(w-2*pad1)/tints.length,h-2*pad1,c))
    if(manual&&(w>=26||ready())){
     let ink=k>1&&k<4?'white':'#163d32'
-    if(w>=40)title([rowName(r.id)+'·'+pad(p.j,3),pad(p.j,3)],u+w/2,v+h*.3,Math.min(13,w*.2),w-3,ink,k===2)
-    title([p.slot+(k>1?' '+marks[k]:''),p.slot],u+w/2,v+h*(w>=40?.76:w>=26?.65:.76),w>=26?Math.min(26,w*.4):Math.max(10,w*.55),w-1,ink,k===2)
+    // Kotak tanaman menampilkan nomor polybag (2 tanaman satu polybag bernomor sama); baris di atasnya bila muat
+    let no=String(p.j)
+    if(w>=40)title(rowName(r.id),u+w/2,v+h*.3,Math.min(13,w*.2),w-3,ink,k===2)
+    title([no+(k>1?' '+marks[k]:''),no],u+w/2,v+h*(w>=40?.76:w>=26?.65:.76),w>=26?Math.min(26,w*.4):Math.max(10,w*.45),w-1,ink,k===2)
    }
    if(selected===p){ctx.lineWidth=6;ctx.strokeStyle='white';ctx.strokeRect(u,v,w,h);ctx.lineWidth=3;ctx.strokeStyle='#1665db';ctx.strokeRect(u,v,w,h)}
   }
@@ -99,7 +101,7 @@ function mountMap(g,source,mode,c=configs[gh]){
    // Tanaman terdekat dari tengah layar
    let cx=(W/2-x)/sx,cy=(H/2-y)/sy,near=g.plants[0],best=Infinity
    for(let p of g.plants){let dx=base-p.y-d/2-cx,dy=RH-p.x-d/2-cy,q=dx*dx+dy*dy;if(q<best){best=q;near=p}}
-   $('#hint').textContent=!ready()?'Perbesar peta untuk memilih tanaman':'Sekitar '+place(near)+' · '+pad(near.j,3)+' — ketuk '+(c.slots>1?Array.from({length:c.slots},(_,k)=>String.fromCharCode(65+k)).join(c.slots>2?', ':' atau '):'tanaman')
+   $('#hint').textContent=!ready()?'Perbesar peta untuk memilih tanaman':'Sekitar '+place(near)+' · polybag '+near.j+' — ketuk tanaman'
   }
  } function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
  function size(){
