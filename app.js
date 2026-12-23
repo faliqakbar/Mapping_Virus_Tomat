@@ -12,7 +12,7 @@ function read(k,fallback){
  catch{$('#local').textContent='⚠ Gagal membaca';return fallback}
 }
 function write(k,v){
- try{localStorage.setItem(k,JSON.stringify(v));$('#local').textContent='● Tersimpan lokal';return true}
+ try{localStorage.setItem(k,JSON.stringify(v));$('#local').textContent='● Tersimpan lokal';window.cloudWrite?.(k,v);return true}
  catch{$('#local').textContent='⚠ Gagal menyimpan';toast('Gagal menyimpan. Periksa ruang dan izin browser.');return false}
 }
 function drop(k){try{localStorage.removeItem(k)}catch{}}
@@ -108,7 +108,7 @@ function home(){
  <div class="line fill">${btn('Laporan','pick('+i+',2)')}${btn('Buka scouting ›','pick('+i+',1)','primary')}</div>
  <small>${g.rows.length} baris · ${g.plants.length/c.slots} polybag · ${g.plants.length.toLocaleString('id-ID')} tanaman</small></section>`
  }).join('')+'</div>'+btn('+ Tambah GH','editGh(-1)')+
- btn('Unduh log pengujian (JSON)','downloadLog()','quiet')+'<small class="center">Data tersimpan di browser HP ini saja.<br>Versi '+appVersion()+'</small>'
+ btn('Unduh log pengujian (JSON)','downloadLog()','quiet')+'<small class="center">'+(window.cloudOn?'Data tersinkron ke cloud: semua HP yang membuka link ini melihat data yang sama.':'Data tersimpan di browser HP ini saja.')+'<br>Versi '+appVersion()+'</small>'
 }
 // Lebih dari satu GH: pilih lewat daftar di atas halaman Scouting dan Laporan
 const topbar=()=>`<div class="line"><div class="ghpick">${configs.length>1?`<select aria-label="Pilih GH" onchange="pick(+this.value)">${options(configs.map(c=>c.name),gh)}</select>`:`<h2>${esc(configs[gh].name)}</h2>`}<small>${esc(sessionName(current()))}</small></div><button class="icon" aria-label="Kelola pengamatan" onclick="menu()">⋮</button></div>`

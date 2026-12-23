@@ -1,0 +1,39 @@
+rules_version = '2';
+// Aturan Firestore untuk Petak: siapa saja yang membuka link (login anonim otomatis) boleh membaca dan mengisi,
+// tetapi hanya data berformat Petak yang diterima. Koleksi test_ dipakai untuk pengujian.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function ghCol(col) { return col == 'gh' || col == 'test_gh'; }
+    function metaCol(col) { return col == 'meta' || col == 'test_meta'; }
+
+    // Daftar GH: config (teks JSON) dan urutan
+    match /{col}/{ghId} {
+      allow read, delete: if signedIn() && ghCol(col);
+      allow create, update: if signedIn() && ghCol(col)
+        && request.resource.data.keys().hasOnly(['config', 'order'])
+        && request.resource.data.config is string
+        && request.resource.data.config.size() < 200000
+        && request.resource.data.order is number;
+
+      // Pengamatan per GH: P1, P2, ...
+      match /sessions/{sid} {
+        allow read, delete: if signedIn() && ghCol(col);
+        allow create, update: if signedIn() && ghCol(col)
+          && request.resource.data.keys().hasOnly(['id', 'date', 'label', 'previous', 'obs', 'history'])
+          && request.resource.data.id is int
+          && sid == string(request.resource.data.id)
+          && request.resource.data.obs is map;
+      }
+    }
+
+    // Daftar penyakit
+    match /{col}/app {
+      allow read: if signedIn() && metaCol(col);
+      allow write: if signedIn() && metaCol(col)
+        && request.resource.data.keys().hasOnly(['diseases'])
+        && request.resource.data.diseases is list
+        && request.resource.data.diseases.size() < 200;
+    }
+  }
+}
