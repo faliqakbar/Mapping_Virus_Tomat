@@ -36,7 +36,7 @@ function readSource(file,text){
    let {baris,blok}=rowOf(r[col.baris]),w=fw||+get(r,'minggu')||1
    let one=(get(r,'jumlah_tanaman')||get(r,'tanaman_per_polybag'))==='1'
    let pair=one?[get(r,'status_tanaman_tunggal')||get(r,'sisi_kiri')||get(r,'sisi_kanan')||'Sehat','Tidak ada tanaman']:[get(r,'sisi_kiri'),get(r,'sisi_kanan')]
-   return {gh:get(r,'gh').toUpperCase()||ghName,blok,baris,bag:+r[col.nomor_polybag],slots:2,guess:!fw&&!get(r,'minggu'),weeks:{[w]:pair}}
+   return {gh:get(r,'gh').toUpperCase()||ghName,blok,baris,bag:+r[col.nomor_polybag],slots:2,one,guess:!fw&&!get(r,'minggu'),weeks:{[w]:pair}}
   })
  }
  let weeks=head.map(k=>+(/^tanaman_1_minggu(\d+)$/i.exec(k.trim())||[])[1]).filter(Boolean)
@@ -91,6 +91,8 @@ function importGroups(sources){
   let g=groups[r.gh]??={name:r.gh,plants:{},weeks:new Set(),slots:r.slots,guess:false},k=r.blok+'|'+r.baris+'|'+r.bag
   g.slots=Math.max(g.slots,r.slots);if(r.guess)g.guess=true
   let p=g.plants[k]??={blok:r.blok,baris:r.baris,bag:r.bag,weeks:{}}
+  // Polybag yang di salah satu minggu tercatat berisi 1 tanaman dianggap 1 tanaman di semua minggu (seperti PPT)
+  if(r.one)p.one=true
   for(let w in r.weeks){p.weeks[w]=r.weeks[w];g.weeks.add(+w)}
  }
  return Object.values(groups).map(g=>{
@@ -123,12 +125,13 @@ function importSessions(group,c,list,added){
    pair.forEach((txt,k)=>{
     if(c.slots===1&&k)return
     let id=ids[bk+'|'+p.baris+'|'+p.bag+'|'+'AB'[k]];if(!id)return
-    let v=importStatus(txt,list,added),old=s.obs[id]
+    // Posisi kedua polybag 1 tanaman: ditandai solo agar tidak masuk dasar persentase
+    let v=p.one&&k?{s:4,d:[],note:'',solo:true}:importStatus(txt,list,added),old=s.obs[id]
     // Eradikasi tanpa nama penyakit: pakai penyakit minggu sebelumnya
     if(v?.s===3&&!v.d.length&&prev?.obs[id]?.d?.length)v.d=prev.obs[id].d.slice()
     if(!v){delete s.obs[id];return}
-    if(old&&same(old,v))return
-    s.obs[id]={s:v.s,d:v.d,note:v.note,updated:at,...(v.s===3?{reason:'Data impor · Minggu '+w,removed:date}:{})}
+    if(old&&same(old,v)&&!!old.solo===!!v.solo)return
+    s.obs[id]={s:v.s,d:v.d,note:v.note,updated:at,...(v.solo?{solo:true}:{}),...(v.s===3?{reason:'Data impor · Minggu '+w,removed:date}:{})}
    })
   }
   s.targets=[];out.push(s);prev=s

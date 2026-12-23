@@ -94,6 +94,8 @@ function stats(s,prev,plants,f=-1){
  const live=o=>!o||o.s<=2
  for(let {id} of plants){
   let o=s.obs[id],a=prev?.obs[id]
+  // Posisi kedua polybag berisi 1 tanaman (impor) bukan tanaman: tidak dihitung
+  if(o?.solo)continue
   t.count[o?.s||1]++
   if(ids.has(id)){t.target++;t.done++}
   // Diubah di pengamatan ini: ada riwayat koreksi, atau catatan baru yang bukan bawaan pengamatan lalu

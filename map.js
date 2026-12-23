@@ -160,9 +160,10 @@ function mountMap(g,source,mode,c=configs[gh]){
 }
 
 // ===== Peta laporan format RStudio: baris tegak, polybag mendatar, 001 di sisi pintu (kanan) =====
-const rStatus={s1:['Sehat','#ffffff'],s3:['Eradikasi','#a3a3a3'],s4:['Kosong','#ffffff'],other:['Penyakit lain','#f2c4c4']}
+const rStatus={s1:['Sehat','#ffffff'],s3:['Eradikasi','#a3a3a3'],s4:['Kosong','#ffffff'],other:['Penyakit lain','#f2c4c4'],solo:['Polybag 1 tanaman','#e9e9e9']}
 function rKey(o){
  let k=o?.s||1
+ if(o?.solo)return 'solo'
  if(k!==2)return 's'+k
  if(filter>=0)return o.d.includes(filter)?'d'+filter:'other'
  return 'd'+[...o.d].sort((a,b)=>a-b).join('+')
@@ -175,13 +176,13 @@ function rStyle(key){
 // Kategori eksklusif per tanaman, urut seperti legenda R: sehat, penyakit terbanyak, lalu status lain
 function rCats(s,g){
  let n={}
- for(let p of g.plants){let k=rKey(s.obs[p.id]);n[k]=(n[k]||0)+1}
+ for(let p of g.plants){let k=rKey(s.obs[p.id]);if(k!=='solo')n[k]=(n[k]||0)+1}
  const rank=k=>k==='s1'?0:k[0]==='d'?1:k==='other'?2:k==='s3'?3:k==='s4'?4:5
  return Object.keys(n).sort((a,b)=>rank(a)-rank(b)||n[b]-n[a]).map(k=>({key:k,n:n[k],...rStyle(k)}))
 }
 function drawR(s,g,title,prev){
  const el=$('#rmap'),cw=22,rh=30,gap=3,bgap=34,slots=configs[gh].slots,door=doorOf(configs[gh]),B=g.blocks
- const total=g.plants.length,cats=rCats(s,g),side=door.side,at=Math.max(0,Math.min(1,door.at))
+ const total=g.plants.length-soloCount(s,g),cats=rCats(s,g),side=door.side,at=Math.max(0,Math.min(1,door.at))
  // Ruang tambahan untuk pintu (sesuai sisinya) dan nama blok
  // Judul peta opsional tampil sebagai pita hijau tua di atas, seperti laporan kebun
  const band=(configs[gh].title||'').trim(),hdr=band?78:40,maxAll=Math.max(...B.map(b=>b.maxN)),sgap=g.show?40:22
@@ -252,7 +253,7 @@ function drawR(s,g,title,prev){
     let o=s.obs[p.id],st=rStyle(rKey(o)),hy=y+(slots-1-k)*rh/slots
     fill(x,hy,cw,rh/slots,st.colors)
     if(o?.s===3){ctx.strokeStyle='#333';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x+6,hy+3);ctx.lineTo(x+cw-6,hy+rh/slots-3);ctx.moveTo(x+cw-6,hy+3);ctx.lineTo(x+6,hy+rh/slots-3);ctx.stroke()}
-    if(o?.s===4){ctx.strokeStyle='#888';ctx.setLineDash([2,2]);ctx.strokeRect(x+3,hy+2,cw-6,rh/slots-4);ctx.setLineDash([])}
+    if(o?.s===4&&!o.solo){ctx.strokeStyle='#888';ctx.setLineDash([2,2]);ctx.strokeRect(x+3,hy+2,cw-6,rh/slots-4);ctx.setLineDash([])}
    })
    ctx.strokeStyle='#8c8c8c';ctx.lineWidth=.7;ctx.strokeRect(x+.35,y+.35,cw-.7,rh-.7)
    ctx.font='8px Arial';ctx.textAlign='center';ctx.lineWidth=2.5;ctx.strokeStyle='#ffffffd0';ctx.strokeText(j,x+cw/2,y+rh/2+3);ctx.fillStyle='#333';ctx.fillText(j,x+cw/2,y+rh/2+3)
@@ -314,38 +315,47 @@ function downloadR(){
 const monthName=d=>new Date(d+'T00:00').toLocaleDateString('id-ID',{month:'long'})
 const num=n=>n.toLocaleString('id-ID')
 const share=(n,total)=>(total?100*n/total:0).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+'%'
+// Posisi kedua polybag berisi 1 tanaman (impor): bukan tanaman, tidak dihitung sebagai dasar persentase
+const soloCount=(s,g)=>g.plants.reduce((a,p)=>a+(s.obs[p.id]?.solo?1:0),0)
+const comboKey=d=>[...d].sort((a,b)=>a-b).join('+')
 function recap(list=db[gh].slice(0,week+1),g=geo()){
- const total=g.plants.length,count=(s,f)=>g.plants.reduce((a,p)=>a+(f(s.obs[p.id])?1:0),0)
- const seen=[...new Set(list.flatMap(s=>Object.values(s.obs).flatMap(o=>o.s===2?o.d:[])))].sort((a,b)=>diseases[a].note-diseases[b].note||a-b)
- let rows=[{label:'Sehat',f:o=>!o||o.s<=1},...seen.map(i=>({label:short(diseases[i].name),color:diseases[i].color,f:o=>o?.s===2&&o.d.includes(i)})),
-  {label:'Eradikasi',f:o=>o?.s===3},{label:'Kosong',f:o=>o?.s===4,opt:true}]
+ const totals=list.map(s=>g.plants.length-soloCount(s,g)),count=(s,f)=>g.plants.reduce((a,p)=>a+(f(s.obs[p.id])?1:0),0)
+ // Seperti rekap PPT: tiap kombinasi penyakit menjadi baris tersendiri (TYLCV + ToBRFV terpisah dari TYLCV dan ToBRFV)
+ const sets=new Map()
+ for(let s of list)for(let o of Object.values(s.obs))if(o.s===2&&o.d.length)sets.set(comboKey(o.d),[...o.d].sort((a,b)=>a-b))
+ const order=d=>d.reduce((a,i)=>a+(diseases[i].note?1000:0)+i,0)
+ const seen=[...sets.values()].sort((a,b)=>a.length-b.length||order(a)-order(b))
+ let rows=[{label:'Sehat',f:o=>!o||o.s<=1},...seen.map(d=>{const k=comboKey(d);return {label:d.map(i=>short(diseases[i].name)).join(' + '),colors:d.map(i=>diseases[i].color),f:o=>o?.s===2&&comboKey(o.d)===k}}),
+  {label:'Eradikasi',f:o=>o?.s===3},{label:'Kosong',f:o=>o?.s===4&&!o.solo,opt:true}]
  // Kosong hanya tampil bila pernah ada
- rows=rows.map(r=>({...r,n:list.map(s=>count(s,r.f))})).filter(r=>!r.opt||r.n.some(Boolean))
- return {heads:list.map(s=>'P'+s.id+' ('+(s.label||monthName(s.date))+')'),rows,total}
+ rows=rows.map(r=>({...r,color:r.colors?.[0],n:list.map(s=>count(s,r.f))})).filter(r=>!r.opt||r.n.some(Boolean))
+ return {heads:list.map(s=>'P'+s.id+' ('+(s.label||monthName(s.date))+')'),rows,totals,total:totals.at(-1)||0}
 }
-function recapCell(r,k,total){
- let n=r.n[k],t=num(n)+' ('+share(n,total)+')'
+const dotStyle=c=>c.length>1?'linear-gradient(90deg,'+c.map((x,i)=>x+' '+(100*i/c.length)+'% '+(100*(i+1)/c.length)+'%').join(',')+')':c[0]
+function recapCell(r,k,totals){
+ let n=r.n[k],t=num(n)+' ('+share(n,totals[k])+')'
  if(!k)return t
  let d=n-r.n[k-1]
  return (d>0?'+'+num(d):d<0?'−'+num(-d):'0')+' → '+t
 }
 function recapHTML(){
- let {heads,rows,total}=recap()
+ let {heads,rows,totals}=recap()
  return '<div class="recap-wrap"><table class="recap"><thead><tr><th>Status tanaman</th>'+heads.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+
- rows.map(r=>'<tr><th>'+(r.color?'<i class="dot" style="background:'+esc(r.color)+'"></i>':'')+esc(r.label)+'</th>'+r.n.map((n,k)=>'<td>'+recapCell(r,k,total)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+ rows.map(r=>'<tr><th>'+(r.colors?'<i class="dot" style="background:'+esc(dotStyle(r.colors))+'"></i>':'')+esc(r.label)+'</th>'+r.n.map((n,k)=>'<td>'+recapCell(r,k,totals)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
 }
 // Gambar tabel: kolom pengamatan dipecah menjadi beberapa blok (maks. 6 per blok) agar tetap terbaca saat pengamatan banyak
 function drawRecap(el=document.createElement('canvas')){
- let {heads,rows,total}=recap(),ctx=el.getContext('2d'),ratio=2
+ let {heads,rows,totals}=recap(),ctx=el.getContext('2d'),ratio=2
  const F='15px Arial',B='bold 15px Arial',pad=12,rh=31,hh=33,M=24,gapB=26
  const w=(t,f)=>{ctx.font=f;return ctx.measureText(t).width}
- const cells=rows.map(r=>r.n.map((n,k)=>recapCell(r,k,total)))
+ const cells=rows.map(r=>r.n.map((n,k)=>recapCell(r,k,totals)))
  const firstW=Math.ceil(Math.max(w('Status tanaman',B),...rows.map(r=>w(r.label,F)+(r.color?22:0)))+2*pad)
  const colW=Math.ceil(Math.max(...heads.map(h=>w(h,B)),...cells.flat().map(t=>w(t,F)))+2*pad)
  let per=Math.max(1,Math.min(6,Math.floor((1400-2*M-firstW)/colW))),blocks=Math.ceil(heads.length/per)
  per=Math.ceil(heads.length/blocks)
  const title=configs[gh].name+' · Rekap perkembangan penyakit'
- const sub='Jumlah tanaman (persentase dari '+num(total)+' tanaman) · angka sebelum panah = perubahan dari pengamatan sebelumnya'
+ const same=totals.every(t=>t===totals[0])
+ const sub='Jumlah tanaman (persentase dari '+(same?num(totals[0]||0)+' tanaman':'jumlah tanaman tiap pengamatan')+') · angka sebelum panah = perubahan dari pengamatan sebelumnya'
  const W=Math.ceil(Math.max(2*M+firstW+per*colW,w(title,'bold 19px Arial')+2*M,w(sub,'13px Arial')+2*M))
  const T=70,blockH=hh+rows.length*rh,H=T+blocks*blockH+(blocks-1)*gapB+M
  el.width=W*ratio;el.height=H*ratio;ctx.setTransform(ratio,0,0,ratio,0,0)
@@ -359,7 +369,7 @@ function drawRecap(el=document.createElement('canvas')){
   cols.forEach((h,c)=>text(h,x0+firstW+c*colW+colW/2,y0+hh/2+5,B,'center','#fff'))
   rows.forEach((r,i)=>{
    let y=y0+hh+i*rh,lx=x0+pad
-   if(r.color){ctx.fillStyle=r.color;ctx.fillRect(lx,y+rh/2-7,14,14);lx+=22}
+   if(r.colors){r.colors.forEach((c,ci)=>{ctx.fillStyle=c;ctx.fillRect(lx+14*ci/r.colors.length,y+rh/2-7,14/r.colors.length,14)});lx+=22}
    text(r.label,lx,y+rh/2+5,F)
    cols.forEach((h,c)=>text(cells[i][b*per+c],x0+firstW+c*colW+colW/2,y+rh/2+5,F,'center'))
   })
