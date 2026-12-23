@@ -165,14 +165,19 @@ let pending=null
 async function importFiles(files){
  if(!files?.length)return
  try{
-  let sources=[]
-  for(let f of [...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})))sources.push(...readSource(f.name,await f.text()))
+  // File yang tidak dikenali dilewati (namanya ditampilkan), file lain tetap diimpor
+  let sources=[],skipped=[]
+  for(let f of [...files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}))){
+   if(!/\.csv$/i.test(f.name)){skipped.push(f.name+' (bukan CSV)');continue}
+   try{sources.push(...readSource(f.name,await f.text()))}catch(e){skipped.push(String(e.message||e))}
+  }
   let groups=importGroups(sources)
-  if(!groups.length)throw 'Tidak ada data tanaman yang terbaca'
+  if(!groups.length)throw (skipped.length?skipped.join('; '):'Tidak ada data tanaman yang terbaca')
   let list=diseases.map(d=>({...d})),added=[]
   pending=groups.map(gr=>importPlan(gr,configs.findIndex(c=>normName(c.name)===normName(gr.name)),list,added))
   pending.list=list;pending.added=added
   sheet('<h2>Impor data CSV</h2>'+pending.map((p,k)=>`<section><b>${esc(p.gr.name)}</b><label>Masukkan ke GH<select id="target${k}" onchange="retarget(${k},this.value)"><option value="-1">GH baru: ${esc(p.gr.name)}</option>${configs.map((c,i)=>`<option value="${i}" ${p.i===i?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label><small id="plan${k}">${planText(p)}</small></section>`).join('')+
+   (skipped.length?`<p><b>Dilewati (${skipped.length} file):</b> ${skipped.map(esc).join('; ')}</p>`:'')+
    `<p id="newdis">${added.length?'Penyakit baru ditambahkan: '+[...new Set(added)].map(esc).join(', '):''}</p>`+
    `<small>Tanggal tiap pengamatan diisi hari ini; label minggu dari file. Denah bisa diubah lagi di Pengaturan → GH.</small><div class="foot">${btn('Batal','dlg.close()')}${btn('Impor','applyImport()','primary')}</div>`)
  }catch(e){toast('Impor gagal: '+(e.message||e));console.error(e)}
