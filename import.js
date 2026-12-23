@@ -105,10 +105,12 @@ function importGroups(sources){
   return {...g,blocks,stack,weeks:[...g.weeks].sort((a,b)=>a-b)}
  })
 }
+// Kunci blok untuk mencocokkan CSV dengan denah: GH satu blok mengabaikan nama blok, selain itu nama blok (A, B, …)
+const blockKeyOf=(names,n)=>names.length===1?'':String(n||'').trim().toUpperCase()
 // Bangun daftar pengamatan untuk satu GH. Nilai yang sama dengan minggu lalu tetap "terbawa".
 function importSessions(group,c,list,added){
- let g=geometry(c),date=today(),at=stamp(),ids={},out=[],prev=null
- g.rows.forEach(r=>r.items.forEach(p=>ids[r.block+'|'+r.num+'|'+p.j+'|'+p.slot]=p.id))
+ let g=geometry(c),date=today(),at=stamp(),ids={},out=[],prev=null,cn=g.blocks.map(b=>b.name),gn=group.blocks.map(b=>b.name)
+ g.rows.forEach(r=>r.items.forEach(p=>ids[blockKeyOf(cn,r.blockName)+'|'+r.num+'|'+p.j+'|'+p.slot]=p.id))
  const same=(a,b)=>a.s===b.s&&a.d.length===b.d.length&&a.d.every(i=>b.d.includes(i))&&(a.note||'')===(b.note||'')
  for(let w of group.weeks){
   // targets (daftar tanaman yang bisa diubah) tidak ditampilkan di mana pun; dikosongkan agar hemat ruang penyimpanan
@@ -116,11 +118,11 @@ function importSessions(group,c,list,added){
   let s=session(g,date,prev)
   s.id=w;s.previous=prev?.id;s.label='Minggu '+w
   for(let p of Object.values(group.plants)){
-   let bi=group.blocks.findIndex(b=>b.name===p.blok),pair=p.weeks[w]
+   let bk=blockKeyOf(gn,p.blok),pair=p.weeks[w]
    if(!pair)continue
    pair.forEach((txt,k)=>{
-    let id=ids[bi+'|'+p.baris+'|'+p.bag+'|'+'AB'[k]];if(!id)return
     if(c.slots===1&&k)return
+    let id=ids[bk+'|'+p.baris+'|'+p.bag+'|'+'AB'[k]];if(!id)return
     let v=importStatus(txt,list,added),old=s.obs[id]
     // Eradikasi tanpa nama penyakit: pakai penyakit minggu sebelumnya
     if(v?.s===3&&!v.d.length&&prev?.obs[id]?.d?.length)v.d=prev.obs[id].d.slice()
@@ -133,6 +135,32 @@ function importSessions(group,c,list,added){
  }
  return out
 }
+// Masukkan ke GH yang sudah ada: pintu, urutan blok, sisi polybag 001, susunan dan judul tetap dari GH itu;
+// jumlah baris dan polybag per baris mengikuti CSV agar total sama dengan rekap. Blok CSV yang tidak ada ditambahkan.
+function mergeBlocks(old,gr){
+ let ob=blocksOf(old),gn=gr.blocks.map(b=>b.name),on=ob.map(b=>b.name),used=new Set()
+ let blocks=ob.map(b=>{
+  let src=gr.blocks.find(x=>blockKeyOf(gn,x.name)===blockKeyOf(on,b.name))
+  if(!src)return {...b,rows:b.rows.slice()}
+  used.add(src);return {key:b.key,name:b.name,flip:!!b.flip,rows:src.rows.slice()}
+ })
+ let keys=blocks.map(b=>b.key),k=2
+ for(let src of gr.blocks)if(!used.has(src)){while(keys.includes('K'+k))k++;keys.push('K'+k);blocks.push({key:'K'+k,name:src.name||String.fromCharCode(65+blocks.length),flip:true,rows:src.rows.slice()})}
+ return blocks
+}
+const normName=n=>String(n||'').replace(/\s+/g,'').toLowerCase()
+function importPlan(gr,i,list,added){
+ let id=i>=0?configs[i].id:newId(),c
+ if(i>=0){c={...configs[i],blocks:mergeBlocks(configs[i],gr),slots:gr.slots};delete c.beds}
+ else c=makeGh(gr.name,gr.blocks,gr.slots,id,'petak-'+id,{side:'none',at:.5},{showNames:true,stack:gr.stack})
+ let data=importSessions(gr,c,list,added),t=stats(data.at(-1),null,geometry(c).plants)
+ return {i,c,data,t,gr}
+}
+const planText=p=>`${p.gr.blocks.length>1?p.gr.blocks.length+' blok · ':''}${p.gr.blocks.reduce((a,b)=>a+b.rows.length,0)} baris · ${num(Object.keys(p.gr.plants).length)} polybag${p.gr.slots===1?' · 1 posisi per polybag':''}<br>${p.data.length} pengamatan: Minggu ${p.gr.weeks.join(', ')} → P${p.gr.weeks[0]}${p.gr.weeks.length>1?'–P'+p.gr.weeks.at(-1):''}${p.gr.guess?' (file tanpa nomor minggu = Minggu 1)':''}<br>Minggu ${p.gr.weeks.at(-1)}: ${num(p.t.count[2])} bergejala · ${num(p.t.count[3])} eradikasi · ${num(p.t.count[1])} sehat${p.t.count[4]?' · '+num(p.t.count[4])+' kosong':''}${p.i>=0?'<br><b>Pengamatan lama di '+esc(configs[p.i].name)+' diganti.</b> Denah tetap, jumlah polybag per baris mengikuti CSV.':''}`
+function retarget(k,i){
+ pending[k]=importPlan(pending[k].gr,+i,pending.list,pending.added)
+ $('#plan'+k).innerHTML=planText(pending[k])
+}
 let pending=null
 async function importFiles(files){
  if(!files?.length)return
@@ -142,22 +170,18 @@ async function importFiles(files){
   let groups=importGroups(sources)
   if(!groups.length)throw 'Tidak ada data tanaman yang terbaca'
   let list=diseases.map(d=>({...d})),added=[]
-  pending=groups.map(gr=>{
-   let i=configs.findIndex(c=>c.name.trim().toLowerCase()===gr.name.toLowerCase())
-   let id=i>=0?configs[i].id:newId(),c=makeGh(gr.name,gr.blocks,gr.slots,id,i>=0?configs[i].store:'petak-'+id,{side:'none',at:.5},{showNames:true,stack:gr.stack})
-   if(i>=0)c={...configs[i],blocks:c.blocks,slots:gr.slots,stack:c.stack};delete c.beds
-   let data=importSessions(gr,c,list,added),t=stats(data.at(-1),null,geometry(c).plants)
-   return {i,c,data,t,gr}
-  })
-  pending.list=list;pending.added=[...new Set(added)]
-  sheet('<h2>Impor data CSV</h2>'+pending.map(p=>`<section><b>${esc(p.c.name)}</b>${p.i>=0?' <span class="tag">ganti data lama</span>':''}<small>${p.gr.blocks.length>1?p.gr.blocks.length+' blok · ':''}${p.gr.blocks.reduce((a,b)=>a+b.rows.length,0)} baris · ${num(Object.keys(p.gr.plants).length)} polybag${p.gr.slots===1?' · 1 posisi per polybag':''}<br>${p.data.length} pengamatan: Minggu ${p.gr.weeks.join(', ')} → P${p.gr.weeks[0]}${p.gr.weeks.length>1?'–P'+p.gr.weeks.at(-1):''}${p.gr.guess?' (file tanpa nomor minggu = Minggu 1)':''}<br>Minggu ${p.gr.weeks.at(-1)}: ${num(p.t.count[2])} bergejala · ${num(p.t.count[3])} eradikasi · ${num(p.t.count[1])} sehat${p.t.count[4]?' · '+num(p.t.count[4])+' kosong':''}</small></section>`).join('')+
-   (pending.added.length?`<p>Penyakit baru ditambahkan: ${pending.added.map(esc).join(', ')}</p>`:'')+
-   `<small>${pending.some(p=>p.i>=0)?'GH dengan nama yang sama akan diganti seluruh pengamatannya. ':''}Tanggal tiap pengamatan diisi hari ini; label minggu dari file. Denah bisa diubah lagi di Pengaturan → GH.</small><div class="foot">${btn('Batal','dlg.close()')}${btn('Impor','applyImport()','primary')}</div>`)
+  pending=groups.map(gr=>importPlan(gr,configs.findIndex(c=>normName(c.name)===normName(gr.name)),list,added))
+  pending.list=list;pending.added=added
+  sheet('<h2>Impor data CSV</h2>'+pending.map((p,k)=>`<section><b>${esc(p.gr.name)}</b><label>Masukkan ke GH<select id="target${k}" onchange="retarget(${k},this.value)"><option value="-1">GH baru: ${esc(p.gr.name)}</option>${configs.map((c,i)=>`<option value="${i}" ${p.i===i?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label><small id="plan${k}">${planText(p)}</small></section>`).join('')+
+   `<p id="newdis">${added.length?'Penyakit baru ditambahkan: '+[...new Set(added)].map(esc).join(', '):''}</p>`+
+   `<small>Tanggal tiap pengamatan diisi hari ini; label minggu dari file. Denah bisa diubah lagi di Pengaturan → GH.</small><div class="foot">${btn('Batal','dlg.close()')}${btn('Impor','applyImport()','primary')}</div>`)
  }catch(e){toast('Impor gagal: '+(e.message||e));console.error(e)}
  finally{let el=$('#csvIn');if(el)el.value=''}
 }
 function applyImport(){
  if(!pending)return
+ let tg=pending.map(p=>p.i).filter(i=>i>=0)
+ if(new Set(tg).size<tg.length)return toast('Dua data diarahkan ke GH yang sama. Pilih GH lain.')
  let list=configs.slice(),stores=[]
  for(let p of pending){
   if(!write(p.c.store,p.data)){stores.forEach(drop);toast('Impor gagal: ruang penyimpanan browser penuh');return}
