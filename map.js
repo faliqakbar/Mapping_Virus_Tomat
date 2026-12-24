@@ -160,7 +160,7 @@ function mountMap(g,source,mode,c=configs[gh]){
 }
 
 // ===== Peta laporan format RStudio: baris tegak, polybag mendatar, 001 di sisi pintu (kanan) =====
-const rStatus={s1:['Sehat','#ffffff'],s3:['Eradikasi','#a3a3a3'],s4:['Kosong','#ffffff'],other:['Penyakit lain','#f2c4c4'],solo:['Polybag 1 tanaman','#e9e9e9']}
+const rStatus={s1:['Sehat','#ffffff'],s3:['Eradikasi','#a3a3a3'],s4:['Tidak ada tanaman','#ffffff'],other:['Penyakit lain','#f2c4c4'],solo:['Polybag 1 tanaman','#e9e9e9']}
 function rKey(o){
  let k=o?.s||1
  if(o?.solo)return 'solo'
@@ -326,8 +326,8 @@ function recap(list=db[gh].slice(0,week+1),g=geo()){
  const order=d=>d.reduce((a,i)=>a+(diseases[i].note?1000:0)+i,0)
  const seen=[...sets.values()].sort((a,b)=>a.length-b.length||order(a)-order(b))
  let rows=[{label:'Sehat',f:o=>!o||o.s<=1},...seen.map(d=>{const k=comboKey(d);return {label:d.map(i=>short(diseases[i].name)).join(' + '),colors:d.map(i=>diseases[i].color),f:o=>o?.s===2&&comboKey(o.d)===k}}),
-  {label:'Eradikasi',f:o=>o?.s===3},{label:'Kosong',f:o=>o?.s===4&&!o.solo,opt:true}]
- // Kosong hanya tampil bila pernah ada
+  {label:'Eradikasi',f:o=>o?.s===3},{label:'Tidak ada tanaman',f:o=>o?.s===4&&!o.solo,opt:true}]
+ // Tidak ada tanaman hanya tampil bila pernah ada
  rows=rows.map(r=>({...r,color:r.colors?.[0],n:list.map(s=>count(s,r.f))})).filter(r=>!r.opt||r.n.some(Boolean))
  return {heads:list.map(s=>'P'+s.id+' ('+(s.label||monthName(s.date))+')'),rows,totals,total:totals.at(-1)||0}
 }

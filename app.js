@@ -90,11 +90,11 @@ const sessionName=s=>'P'+s.id+' · '+(s.label||shortDate(s.date))
 const icons=['<path d="M4 20V10l8-6 8 6v10zM4 11h16M12 4v16"/>','<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17l2.5 2.5L21 15"/>','<path d="M5 20v-7M12 20V5M19 20v-10M3 20h18"/>','<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>']
 // Ringkasan status: tanaman yang tidak ditandai dihitung sehat
 function progress(t){
- return `<div class="line"><b class="${t.count[2]?'hot':''}">${num(t.count[2])} tanaman bergejala</b><strong>insidensi ${t.inc}</strong></div><small>${num(t.count[3])} eradikasi · ${num(t.count[1])} sehat${t.count[4]?' · '+num(t.count[4])+' kosong':''}</small>`
+ return `<div class="line"><b class="${t.count[2]?'hot':''}">${num(t.count[2])} tanaman bergejala</b><strong>insidensi ${t.inc}</strong></div><small>${num(t.count[3])} eradikasi · ${num(t.count[1])} sehat${t.count[4]?' · '+num(t.count[4])+' tidak ada tanaman':''}</small>`
 }
 function mini(t,s=current()){
  return `<div class="line"><span><b class="${t.count[2]?'hot':''}">${num(t.count[2])} bergejala</b> · ${num(t.count[3])} eradikasi · ${num(t.count[1])} sehat</span><strong>${t.inc}</strong></div>`+
- `<small class="kept">${s.previous?num(t.touched)+' tanaman diubah di pengamatan ini · lainnya terbawa dari pengamatan lalu':'Tandai hanya tanaman bergejala, eradikasi atau kosong. Yang tidak ditandai dihitung sehat.'}</small>`
+ `<small class="kept">${s.previous?num(t.touched)+' tanaman diubah di pengamatan ini · lainnya terbawa dari pengamatan lalu':'Tandai hanya tanaman bergejala, eradikasi atau tidak ada tanaman. Yang tidak ditandai dihitung sehat.'}</small>`
 }const tile=(n,l,cls='')=>`<div class="${cls}"><b>${n}</b><small>${l}</small></div>`
 
 
@@ -180,7 +180,7 @@ function panel(i){
  sheet(`${head}${old?.kept?'<p class="kept-note">Terbawa dari P'+old.kept+'. Simpan bila kondisinya masih sama, atau ubah sesuai kondisi sekarang.</p>':''}<small>Pemeriksaan lalu: <b>${describe(a)}</b></small>
  <fieldset id="symptoms"><legend>Centang penyakit yang terlihat</legend><div class="opts">${[...order(),...(old?.d||[]).filter(k=>!diseases[k].active)].map(k=>{let d=diseases[k],more=longName(d.name);return `<label class="opt many"><input type="checkbox" value="${k}" ${old?.d.includes(k)?'checked':''}><i style="${paint([k])}"></i><span><b>${esc(short(d.name))}</b>${more?'<small>'+esc(more)+'</small>':''}</span></label>`}).join('')}</div></fieldset>
  <label>Catatan<textarea name="note" rows="2">${esc(old?.note)}</textarea></label>
- <fieldset><legend>Kondisi tanaman</legend><div class="opts three">${[[0,'Ada'],[3,'Eradikasi'],[4,'Kosong']].map(([k,l])=>`<label class="opt"><input type="radio" name="kind" value="${k}" ${(old?.s>=3?old.s:0)===k?'checked':''}>${l}</label>`).join('')}</div></fieldset>
+ <fieldset><legend>Kondisi tanaman</legend><div class="opts three">${[[0,'Ada'],[3,'Eradikasi'],[4,'Tidak ada tanaman']].map(([k,l])=>`<label class="opt"><input type="radio" name="kind" value="${k}" ${(old?.s>=3?old.s:0)===k?'checked':''}>${l}</label>`).join('')}</div></fieldset>
  <div id="reason" class="grid"><label>Tanggal eradikasi<input type="date" name="removed" max="${s.date}" value="${old?.removed||s.date}"></label><label>Alasan<input name="reason" value="${esc(old?.reason)}"></label></div>
  <div class="foot"><p class="err" role="alert" hidden></p><p id="result" role="status"></p><button class="primary">${old?.s>1?'Simpan perubahan':'Simpan'}</button></div>`)
  let form=$('dialog form'),f=form.elements,err=$('dialog .err')

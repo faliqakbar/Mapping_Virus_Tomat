@@ -3,7 +3,7 @@ const diseaseList=[['TYLCV (Tomato Yellow Leaf Curl Virus)','#c10020'],['ToBRFV 
 // "Lainnya" (wajib catatan) selalu tampil paling bawah lewat order()
 let diseases=[...diseaseList,['Lainnya','#e040fb']].map(([name,color])=>({name,color,active:true,note:name==='Lainnya'}))
 // Tanaman tanpa catatan = sehat (status 0 dan 1 sama-sama sehat); yang ditandai hanya bergejala, eradikasi, kosong
-const labels=['Sehat','Sehat','Bergejala','Eradikasi','Kosong']
+const labels=['Sehat','Sehat','Bergejala','Eradikasi','Tidak ada tanaman']
 const colors=['#cfe9d7','#cfe9d7','#da4445','#48555c','#ffffff']
 const methods=['Guided Row Scouting','Manual Zoom Mapping']
 // Nama tampilan baris: R03 → B3 (B = Baris); baris blok lain berawalan kunci blok (K2-R03 → B3).
