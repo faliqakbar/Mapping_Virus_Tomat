@@ -60,7 +60,7 @@ function readSource(file,text){
  throw file+': format kolom tidak dikenal'
 }
 // Nama penyakit di CSV → indeks daftar penyakit; yang belum ada ditambahkan (added)
-const importAlias={phytophthora:'Late blight (Phytophthora)',fusarium:'Layu Fusarium',botrytis:'Botrytis cinerea','early blight':'Early blight (Alternaria)'}
+const importAlias={'late blight':'Phytophthora','late blight (phytophthora)':'Phytophthora',fusarium:'Layu Fusarium','botrytis cinerea':'Botrytis','early blight':'Early blight (Alternaria)'}
 function diseaseIndex(list,name,added){
  let n=name.trim().replace(/\s+/g,' '),t=(importAlias[n.toLowerCase()]||n).toLowerCase()
  let i=list.findIndex(d=>[d.name,short(d.name),longName(d.name)||''].some(v=>v.toLowerCase()===t))

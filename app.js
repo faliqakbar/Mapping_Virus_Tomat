@@ -22,7 +22,11 @@ if(read('petakVersion',0)<dataVersion){
  try{Object.keys(localStorage).filter(k=>k.startsWith('petak')).forEach(k=>localStorage.removeItem(k))}catch{}
  write('petakVersion',dataVersion)
 }
+// Nama penyakit disamakan dengan laporan (PPT). Urutan/indeks tidak berubah, jadi catatan lama tetap benar.
+const diseaseRename={'late blight (phytophthora)':'Phytophthora','late blight':'Phytophthora','botrytis cinerea':'Botrytis'}
+function renameDiseases(list){let n=0;for(let d of list||[]){let r=diseaseRename[d.name.trim().toLowerCase()];if(r&&!list.some(x=>x.name===r)){d.name=r;n++}}return n}
 diseases=read('petakDiseases',diseases)
+if(renameDiseases(diseases))write('petakDiseases',diseases)
 // Urutan tampil: penyakit aktif, "Lainnya" paling bawah
 const order=()=>diseases.map((d,i)=>i).filter(i=>diseases[i].active).sort((a,b)=>diseases[a].note-diseases[b].note||a-b)
 const short=n=>n.replace(/\s*\(.*\)\s*$/,'')||n,longName=n=>(n.match(/\((.*)\)\s*$/)||[])[1]

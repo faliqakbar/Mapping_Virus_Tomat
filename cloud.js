@@ -140,8 +140,11 @@ function start(){
    return !changed.has(c.id)&&old>=0?db[old]:r.length?r.map(unpack):[session(geometry(c),today())]
   })
   for(let id of Object.keys(cfgShadow))if(!next.some(c=>c.id===id)){delete cfgShadow[id];delete shadow[id]}
-  let dis=remote.meta?.diseases,disChanged=dis&&!same(dis,diseases)
+  let dis=remote.meta?.diseases
   if(dis)disShadow=JSON.stringify(dis)
+  // Cloud masih memakai nama lama: ganti nama lalu kirim balik (indeks tetap)
+  if(dis&&renameDiseases(dis=clone(dis)))setTimeout(()=>pushDiseases(diseases),0)
+  let disChanged=dis&&!same(dis,diseases)
   if(!structural&&!changed.size&&!disChanged){syncedIfIdle();return}
   muted=true
   try{
@@ -173,7 +176,7 @@ function start(){
  async function migrate(){
   status('● Menyambungkan ke cloud…')
   let cloud=new Map(remote.gh.map(d=>[d.id,d])),cloudDis=remote.meta?.diseases
-  let target=clone(cloudDis||diseases)
+  let target=clone(cloudDis||diseases);renameDiseases(target)
   let map=diseases.map(d=>{let i=target.findIndex(x=>x.name.toLowerCase()===d.name.toLowerCase());if(i<0){target.push(clone(d));i=target.length-1}return i})
   const fix=list=>list.map(s=>{let t=pack(s);for(let o of [...Object.values(t.obs),...t.history])if(o.d)o.d=o.d.map(i=>map[i]??i);return t})
   let order=cloud.size,jobs=[]
