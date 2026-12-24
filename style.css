@@ -221,3 +221,53 @@ main.full:has(.kept) .map{height:max(320px,calc(100dvh - 352px))}
 .blk>summary{font-size:16px}.blk .in>details{border-radius:12px;box-shadow:none}
 canvas.doordrag{touch-action:none;cursor:grab}
 .blk .in>details>.grid{padding:0 12px 12px}
+
+/* ===== Tampilan profesional: palet netral, kartu datar, tipografi rapi ===== */
+:root{--ink:#17241f;--muted:#5d6d66;--line:#e2e8e4;--bg:#f4f6f5;--brand:#0f6b4b;--deep:#0d3b2f;--soft:#e6f2ec;--red:#c62f33;--shadow:0 1px 2px #10201a0f}
+body{font-size:15.5px;letter-spacing:-.005em}
+h1{font-weight:700}h2{font-size:18px;font-weight:700;letter-spacing:-.2px}
+/* Judul bagian: label kecil berhuruf kapital */
+h3{margin:10px 2px -4px;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+small{font-size:12.5px}
+header{height:calc(52px + env(safe-area-inset-top,0px));background:#fff;color:var(--ink);border-bottom:1px solid var(--line);font-size:18px}
+header strong{font-weight:800;letter-spacing:-.3px}header svg{width:24px;height:24px}
+header small{padding:4px 10px;border-radius:99px;background:var(--soft);color:var(--brand);font-weight:600;font-size:12px}
+main{gap:10px;padding-top:14px}
+section,details,.row,.map,.bag,.rwrap,.recap-wrap{border-color:var(--line);box-shadow:var(--shadow)}
+section,details,.map,.rwrap{border-radius:14px}
+button,input,textarea,select{border-color:#cdd7d2;border-radius:10px}
+button{font-weight:600}
+.primary{box-shadow:none}
+.quiet{min-height:40px;padding:6px 8px;box-shadow:none}
+.tag{padding:3px 9px;border-radius:6px;background:#eef2f0;color:var(--muted);font-size:12px;font-weight:600}
+nav{border-top-color:var(--line);box-shadow:0 -1px 6px #10201a0a}
+nav button{font-size:11.5px;font-weight:600}
+nav .active span{background:var(--soft)}nav .active{color:var(--brand)}
+/* Ringkasan atas (beranda) dan kartu angka laporan */
+.hero,.dark{position:static;margin:0;padding:16px;border:0;border-radius:14px;background:var(--deep);color:#fff;box-shadow:none}
+.hero small,.dark small{color:#b9d9c9}
+.hero h1{margin:2px 0 12px;font-size:22px;line-height:1.25}
+.kpi,.dark .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;overflow:hidden;border-radius:10px;background:#ffffff26}
+.kpi div,.dark .tiles div{padding:9px 10px;border-radius:0;background:#123f33;text-align:left}
+.kpi b,.dark .tiles b{display:block;font-size:19px;color:#fff}
+.kpi small,.dark .tiles small{font-size:11.5px;line-height:1.25}
+.dark .big{font-size:34px}
+.tiles div{border-radius:10px}
+.line.head{margin-top:4px}.line.head h3{margin:0 2px}
+/* Daftar GH */
+.cards{gap:8px}
+.gh{flex-direction:row;align-items:stretch;gap:0;padding:0;overflow:hidden}
+.gh .open{flex:1;display:flex;flex-direction:column;gap:7px;min-width:0;padding:12px 12px 11px 14px;border:0;border-radius:0;background:none;text-align:left;font-weight:400}
+.gh .open:active,.gh .rep:active{transform:none;background:#f3f7f5}
+.gh .name{font-size:17px;font-weight:700}
+.gh .rep{flex:none;width:56px;min-height:auto;border:0;border-left:1px solid var(--line);border-radius:0;background:none;color:var(--brand)}
+.gh .rep svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.bar{display:flex;height:6px;overflow:hidden;border-radius:99px;background:#d9ebe0}
+.bar .b2{background:var(--red)}.bar .b3{background:#6b767c}
+.nums{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13.5px;color:var(--muted)}
+.nums b{color:var(--ink);font-size:14.5px}.nums .hot{color:var(--red)}
+.about{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:6px;text-align:center}
+/* Rekap: kepala tabel senada */
+.recap thead th{background:#3f4d47}
+.recap th,.recap td{border-color:var(--line)}
+.count{border-color:var(--line)}td,th{border-color:var(--line)}

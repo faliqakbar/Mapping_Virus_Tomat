@@ -102,17 +102,24 @@ function tapPlant(i){
  let p=geo().plants[i]
  panel(i)
 }
+// Beranda: ringkasan semua GH lalu daftar GH yang ringkas (ketuk = buka scouting)
 function home(){
- let all=configs.map((c,i)=>stats(db[i].at(-1),null,maps[i].plants)),sick=all.reduce((a,t)=>a+t.count[2],0)
- return `<div class="hero"><svg viewBox="0 0 150 110" aria-hidden="true"><path d="M12 104V50L75 12l63 38v54zM12 50h126M75 12v38M43 31v19M107 31v19"/><path d="M42 104V74M75 104V66M108 104V74M42 88c-10 0-13-6-13-12 9 0 13 5 13 12M75 84c10 0 14-6 14-13-10 0-14 6-14 13M108 88c-10 0-13-6-13-12 9 0 13 5 13 12"/><g><circle cx="50" cy="84" r="5"/><circle cx="67" cy="77" r="5"/><circle cx="83" cy="92" r="5"/><circle cx="116" cy="84" r="5"/></g></svg>
- <small>Scouting penyakit tomat${configs.length>1?' · '+configs.length+' GH':''}</small><h1>${sick?num(sick)+' tanaman<br>bergejala':'Belum ada tanaman<br>bergejala'}</h1></div><div class="cards">`+configs.map((c,i)=>{
- let t=all[i],g=maps[i]
- return `<section><div class="line"><div><h2>${esc(c.name)}</h2><small>${methods[1]}</small></div><span class="tag">${esc(sessionName(db[i].at(-1)))}</span></div>
- <div class="tiles">${tile(num(t.count[2]),'Bergejala',t.count[2]?'bad':'')+tile(num(t.count[3]),'Eradikasi')+tile(num(t.count[1]),'Sehat')}</div>
- <div class="line fill">${btn('Laporan','pick('+i+',2)')}${btn('Buka scouting ›','pick('+i+',1)','primary')}</div>
- <small>${g.rows.length} baris · ${g.plants.length/c.slots} polybag · ${g.plants.length.toLocaleString('id-ID')} tanaman</small></section>`
- }).join('')+'</div>'+btn('+ Tambah GH','editGh(-1)')+
- btn('Unduh log pengujian (JSON)','downloadLog()','quiet')+'<small class="center">'+(window.cloudOn?'Data tersinkron ke cloud: semua HP yang membuka link ini melihat data yang sama.':'Data tersimpan di browser HP ini saja.')+'<br>Versi '+appVersion()+'</small>'
+ let all=configs.map((c,i)=>stats(db[i].at(-1),null,maps[i].plants)),sum=k=>all.reduce((a,t)=>a+t.count[k],0)
+ let sick=sum(2),exam=all.reduce((a,t)=>a+t.exam,0)
+ const share=(n,t)=>t?(100*n/t).toFixed(2)+'%':'0%'
+ return `<div class="hero"><small>Ringkasan pengamatan terakhir${configs.length>1?' · '+configs.length+' GH':''}</small>
+ <h1>${sick?num(sick)+' tanaman bergejala':'Belum ada tanaman bergejala'}</h1>
+ <div class="kpi">${tile(pct(sick,exam),'Insidensi')+tile(num(sum(3)),'Eradikasi')+tile(num(sum(1)),'Sehat')}</div></div>
+ <div class="line head"><h3>Greenhouse</h3>${btn('+ Tambah GH','editGh(-1)','quiet')}</div><div class="cards">`+configs.map((c,i)=>{
+  let t=all[i],g=maps[i],live=t.count[1]+t.count[2]+t.count[3]||1
+  return `<section class="gh"><button class="open" onclick="pick(${i},1)" aria-label="Buka scouting ${esc(c.name)}">
+  <span class="line"><b class="name">${esc(c.name)}</b><span class="tag">${esc(sessionName(db[i].at(-1)))}</span></span>
+  <span class="bar" aria-hidden="true"><i class="b2" style="width:${share(t.count[2],live)}"></i><i class="b3" style="width:${share(t.count[3],live)}"></i></span>
+  <span class="nums"><span><b class="${t.count[2]?'hot':''}">${num(t.count[2])}</b> bergejala</span><span><b>${num(t.count[3])}</b> eradikasi</span><span>insidensi <b>${t.inc}</b></span></span>
+  <small>${g.rows.length} baris · ${num(g.plants.length)} tanaman</small></button>
+  <button class="icon rep" onclick="pick(${i},2)" aria-label="Laporan ${esc(c.name)}" title="Laporan"><svg viewBox="0 0 24 24" aria-hidden="true">${icons[2]}</svg></button></section>`
+ }).join('')+'</div>'+
+ '<div class="about"><small>'+(window.cloudOn?'Data tersinkron ke cloud: semua HP yang membuka link ini melihat data yang sama.':'Data tersimpan di browser HP ini saja.')+' · Versi '+appVersion()+'</small>'+btn('Unduh log pengujian (JSON)','downloadLog()','quiet')+'</div>'
 }
 // Lebih dari satu GH: pilih lewat daftar di atas halaman Scouting dan Laporan
 const topbar=()=>`<div class="line"><div class="ghpick">${configs.length>1?`<select aria-label="Pilih GH" onchange="pick(+this.value)">${options(configs.map(c=>c.name),gh)}</select>`:`<h2>${esc(configs[gh].name)}</h2>`}<small>${esc(sessionName(current()))}</small></div><button class="icon" aria-label="Kelola pengamatan" onclick="menu()">⋮</button></div>`

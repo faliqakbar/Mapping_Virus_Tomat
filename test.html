@@ -1,0 +1,230 @@
+<!doctype html><meta charset="utf-8"><title>Belum berjalan</title>
+<header><strong>Petak</strong><small id="local"></small></header><main id="app"></main><nav></nav><dialog></dialog><output hidden></output>
+<link rel="stylesheet" href="style.css">
+<script>window.onerror=m=>{document.title='FAIL '+m;parent.postMessage(document.title,'*')}</script>
+<script src="data.js"></script><script src="app.js"></script><script src="map.js"></script><script src="layout.js"></script>
+<script>
+function check(ok,msg){if(!ok)throw Error(msg)}
+function widthOK(){check(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'lebar '+page)}
+// Aplikasi baru: data lama terhapus, satu GH, satu sesi kosong hari ini, daftar penyakit bersih
+check(read('petakVersion',0)===3&&!Object.keys(localStorage).some(k=>k.startsWith('petak')&&k!=='petakVersion'&&k!=='petakLog'),'data lama terhapus')
+check(configs.length===1&&configs[0].id==='SIM-02'&&configs[0].mode===1,'satu gh sim-02')
+check(db[0].length===1&&!Object.keys(db[0][0].obs).length&&db[0][0].date===today(),'mulai kosong')
+check(diseases.length===15&&order().length===15&&diseases[order().at(-1)].name==='Lainnya'&&diseases.every(d=>d.active),'daftar penyakit bersih')
+const realWrite=write
+write=(k,v)=>realWrite('test-'+k,v)
+drop=k=>localStorage.removeItem('test-'+k)
+logs=[]
+render();widthOK();check(document.querySelectorAll('.cards section').length===1&&$('.cards .open').getAttribute('aria-label').includes('Buka scouting')&&$('.hero').textContent.includes('Belum ada tanaman'),'beranda satu gh')
+go(1);widthOK();check(!$('.seg')&&$('canvas.manual')&&!$('.quick')&&$('.kept').textContent.includes('dihitung sehat')&&!$('.legend').textContent.includes('Belum')&&app.className==='full','scouting sim-02')
+go(2);widthOK();check($('#rmap')&&rCats(current(),geo())[0].n===1044,'laporan kosong');go(0)
+// Data uji
+const dz=s=>Math.max(0,diseases.findIndex(d=>d.name.startsWith(s)))
+function seed(g){
+ let a=session(g,'2026-12-07')
+ const record=(s,d=[],date=a.date)=>({s,d,updated:date+'T08:00:00+07:00',note:'',reason:s===3?'Simulasi':'',removed:s===3?date:''})
+ g.plants.forEach(({id,row,j},i)=>{
+  if(i%79===0)return
+  a.obs[id]=i%103===0?record(3):i%157===0?record(4):i%37===0||row==='R04'&&j>=13&&j<=19?record(2,[dz(['TYLCV','Early blight','Botrytis'][i%3])]):record(1)
+ })
+ let b=session(g,'2026-12-14',a)
+ g.plants.forEach(({id,row,j},i)=>{
+  if(b.obs[id]||i%5===0||i>780||['R03','R09'].includes(row)&&[12,35].includes(j))return
+  let old=a.obs[id]
+  b.obs[id]=i%111===0?record(3,[],b.date):i%61===0||row==='R07'&&j>=21&&j<=25?record(2,[dz('TYLCV'),dz('Layu Fusarium')],b.date):old?.s===2&&i%2?record(2,old.d,b.date):record(1,[],b.date)
+ })
+ return [a,b]
+}
+db=[seed(geo())]
+go(1);widthOK()
+let g=geo(),p=g.plants.find(p=>p.key.endsWith('R03/P012/A')),j=g.plants.indexOf(p)
+check(g.plants.length===1044&&new Set(g.plants.map(p=>p.pos)).size===522,'layout')
+let sibling=JSON.stringify(current().obs[g.plants[j+1].id])
+{
+ const el=$('canvas'),box=el.getBoundingClientRect(),W=box.width,H=box.height
+ const RW=g.height,RH=g.width,fit=Math.min(W/RW,H/RH)
+ el.setPointerCapture=()=>{}
+ const pt=(u,v)=>({button:0,pointerId:1,clientX:box.left+u,clientY:box.top+v})
+ const tap=pt(W/2,H/2)
+ el.onpointerdown(tap);el.onpointermove(pt(W/2+40,H/2));el.onpointerup(tap)
+ check(!dlg.open,'drag')
+ // Pusat tanaman p pada peta mendatar (diputar 90°)
+ const rx=g.base-p.y-5,ry=RH-p.x-5
+ let u=(W-RW*fit)/2+rx*fit,v=(H-RH*fit)/2+ry*fit
+ // Zoom k kali dari peta utuh, lalu ketuk p; tepi peta ditahan di layar seperti limit()
+ const hold=(v,size,total)=>size>=total?(size-total)/2:Math.min(0,Math.max(size-total,v))
+ const tapAt=(k,gap=0)=>{
+  zoomBy(0);drawMap();el.onwheel({...pt(u,v),deltaY:-Math.log(k)/.002,preventDefault(){}});drawMap()
+  let f=fit*k,x=hold(u-(u-(W-RW*fit)/2)*k,W,RW*f),y=hold(v-(v-(H-RH*fit)/2)*k,H,RH*f)
+  let a=x+(rx-gap)*f,b=y+ry*f
+  el.onpointerdown(pt(a,b));el.onpointerup(pt(a,b))
+ }
+ tapAt(3);check(!dlg.open,'3x belum bisa')
+ tapAt(4);check($('#scale').textContent==='4.0×'&&dlg.open&&selected===p,'ketuk 4x '+selected?.key);dlg.close()
+ tapAt(4,5.8);check(dlg.open&&selected===p,'celah 4x '+selected?.key);dlg.close()
+ zoomBy(0);drawMap()
+ el.onwheel({...pt(u,v),deltaY:-Math.log(10)/.002,preventDefault(){}})
+ drawMap()
+ el.onpointerdown(pt(u,v));el.onpointerup(pt(u,v))
+ check(selected===p,'koordinat '+selected?.key+' '+$('#scale').textContent)
+}
+check(!$('#symptoms').hidden&&!$('dialog [name=next]'),'daftar penyakit langsung')
+document.querySelectorAll('dialog input[type=checkbox]').forEach((el,k)=>el.checked=k===0||k===3)
+$('dialog form').requestSubmit()
+check(read('test-petak0',[]).at(-1).obs[p.id].d.length===2,'simpan')
+check(JSON.stringify(current().obs[g.plants[j+1].id])===sibling,'isolasi')
+check($('#scale').textContent==='10.0×','zoom tetap')
+{
+ let a={obs:{[p.id]:{s:1}},targets:[p.id]},b={obs:{[p.id]:{s:2,d:[0,3]}},targets:a.targets}
+ let t=stats(b,a,[p])
+ check(t.cases===1&&t.fresh===1&&stats(b,b,[p],3).continued===1,'kasus')
+ a.obs[p.id].s=3
+ check(stats(a,b,[p]).removed===1&&stats(a,b,[p]).gone===0&&stats(a,b,[p]).inc==='N/A','eradikasi')
+ check(session({plants:[p]},today(),a).targets.length===0,'sesi')
+}
+go(2);widthOK();week=0;render();widthOK()
+go(1)
+let form=()=>$('dialog form'),k=geo().plants.findIndex(p=>!current().obs[p.id]?.s),id=geo().plants[k].id,other=order().at(-1)
+const tick=(i,on)=>{$('dialog input[type=checkbox][value="'+i+'"]').checked=on;form().onchange()}
+panel(k);tick(other,true);form().requestSubmit()
+check(dlg.open&&!$('dialog .err').hidden&&!current().obs[id],'lainnya wajib catatan')
+form().elements.kind.value=3;form().onchange();tick(other,false);form().requestSubmit()
+check(!$('dialog .err').hidden&&!current().obs[id],'alasan wajib')
+form().elements.reason.value='Uji';form().requestSubmit();check(current().obs[id].s===3&&current().obs[id].reason==='Uji','eradikasi form')
+panel(k);check(+form().elements.kind.value===3,'kondisi terbaca');form().elements.kind.value=4;form().onchange();form().requestSubmit();check(current().obs[id].s===4&&!current().obs[id].d.length,'kosong form')
+panel(k);check(!form().elements.clear,'tanpa tombol belum diperiksa');form().elements.kind.value=0;form().onchange();check($('#result').textContent.includes('Sehat'),'hasil sehat');form().requestSubmit()
+check(!current().obs[id]&&!dlg.open&&stats(current(),null,geo().plants).count[0]===0,'sehat tidak disimpan')
+tapPlant(k);tick(order()[0],true);form().requestSubmit();check(current().obs[id]?.s===2,'tandai bergejala')
+$('output button').click();check(!current().obs[id],'urungkan')
+restore({page:2});check(page===2&&$('#rmap'),'riwayat');restore({page:1,gh:1,row:2,seg:1});check(page===1&&gh===0,'riwayat lama aman');restore(null);check(page===0,'riwayat awal');widthOK()
+let lines=csv().trim().split('\n');check(lines.length===1+1044*db[0].length&&lines.every(l=>l.split(',').length===15),'csv')
+go(3);widthOK()
+let v0=order()[0]
+renameDisease(v0,{value:'  <b>Virus</b> baru '});colorDisease(v0,{value:'#123456'})
+check(diseases[v0].name==='<b>Virus</b> baru'&&read('test-petakDiseases',[])[v0].color==='#123456','atur penyakit')
+let twin={value:diseases[order()[1]].name.toUpperCase()};renameDisease(v0,twin);check(twin.value==='<b>Virus</b> baru','nama ganda')
+let nw=diseases.length;addDisease();check(diseases.length===nw+1&&diseases[nw].active&&order().at(-1)===other,'tambah penyakit');let off=order()[2];toggleDisease(off,false);widthOK()
+go(1);panel(k)
+let picks=Array.from(document.querySelectorAll('dialog input[type=checkbox]'),el=>+el.value)
+check(picks.join()===order().join()&&!picks.includes(off)&&picks.at(-1)===other&&$('dialog .opt.many b').textContent==='<b>Virus</b> baru','form penyakit')
+$('dialog input[value="'+nw+'"][type=checkbox]').checked=true;$('dialog input[value="'+v0+'"][type=checkbox]').checked=true
+form().onchange();form().requestSubmit();check(current().obs[id].d.join()===v0+','+nw,'simpan penyakit baru')
+check(csv().includes('Penyakit baru'),'csv penyakit');go(2);filter=nw;render();check($('.big').textContent==='1','filter penyakit');widthOK()
+go(1);check($('#upd .upd'),'perubahan di scouting')
+go(2);let cats=rCats(current(),geo())
+check(cats.reduce((a,c)=>a+c.n,0)===1044&&cats[0].key==='s1'&&$('#rmap').width>1000&&$('.upd .line'),'peta R')
+check(document.querySelector('.upd .chip')?.textContent.length>0,'perubahan')
+let pngH=$('#rmap').height;check(diseaseChanges(current(),db[0][0],geo()).length===document.querySelectorAll('.upd>.line').length&&pngH>1300,'png berisi perubahan '+pngH)
+// Rekap perkembangan penyakit
+{
+ let rc=recap()
+ check(rc.heads.length===week+1&&rc.heads[0].startsWith('P1 (')&&rc.rows[0].label==='Sehat'&&rc.rows.some(r=>r.label==='Eradikasi')&&document.querySelectorAll('.recap thead th').length===rc.heads.length+1,'rekap tabel')
+ check(rc.rows[0].n[0]===stats(db[0][0],null,geo().plants).count[1]&&/^[+−0][\d.]* → [\d.]+ \(\d+,\d\d%\)$/.test(recapCell(rc.rows[0],1,rc.total))&&/^[\d.]+ \(\d+,\d\d%\)$/.test(recapCell(rc.rows[0],0,rc.total)),'rekap angka '+recapCell(rc.rows[0],1,rc.total))
+ let real=db[0],cv=document.createElement('canvas'),miss=[],fo=CanvasRenderingContext2D.prototype.fillText
+ db[0]=Array.from({length:14},(_,i)=>({...real[i%real.length],id:i+1,date:'2026-'+pad(1+i%12)+'-15'}));week=13
+ let nm=diseases[nw].name;diseases[nw].name='Penyakit dengan nama yang sangat panjang sekali untuk uji tabel'
+ CanvasRenderingContext2D.prototype.fillText=function(t,x,y){if(this.canvas===cv){let w=this.measureText(t).width,a=this.textAlign,l=a==='right'?x-w:a==='center'?x-w/2:x;if(l<0||l+w>cv.width/2||y>cv.height/2)miss.push(t)}return fo.apply(this,arguments)}
+ drawRecap(cv);CanvasRenderingContext2D.prototype.fillText=fo
+ let n=recap().heads.length;diseases[nw].name=nm;db[0]=real;week=db[0].length-1
+ check(n===14&&!miss.length&&cv.width/2<=1500&&cv.height/2>3*(33+recap().rows.length*31),'rekap png 14 pengamatan '+miss.join('|')+' '+cv.width)
+}let keepName=diseases[nw].name;diseases[nw].name='Penyakit dengan nama yang sangat sangat panjang sekali untuk uji pemotongan teks Supercalifragilisticexpialidociousvirusyangtidakadaspasinya'
+let proto=CanvasRenderingContext2D.prototype,fillOrig=proto.fillText,outside=[],seen=[]
+proto.fillText=function(t,x,y){if(this.canvas.id==='rmap'&&!this.getTransform().b){seen.push(t);let w=this.measureText(t).width,a=this.textAlign,l=a==='right'?x-w:a==='center'?x-w/2:x;if(l<-.5||l+w>parseFloat(this.canvas.style.width)+.5||y>parseFloat(this.canvas.style.height))outside.push(t)}return fillOrig.apply(this,arguments)}
+go(2);proto.fillText=fillOrig;diseases[nw].name=keepName
+check(seen.some(t=>String(t).includes('Supercali'))&&!outside.length,'teks png tidak terpotong '+outside.join(' | '))
+// Tambah, pakai, ubah nama, dan hapus GH
+let sim=JSON.stringify(db[0])
+go(3);tab=1;builder();widthOK();check($('#app').textContent.includes('Daftar GH'),'daftar gh')
+editGh(-1);widthOK();check($('#rowsN0').children.length===12&&!$('#app .map').hidden,'form gh')
+$('#ghName').value='gh sim-02';$('#ghName').oninput();check($('#total').className==='err','nama gh ganda')
+$('#ghName').value='GH Uji';$('#ghName').oninput()
+let rowsEl=$('#rowCount0');rowsEl.value=1;setRows(0,rowsEl);rowsEl.value=12;setRows(0,rowsEl);check($('#rowsN0').children.length===12,'ketik baris tidak membuang isian');rowsEl.value=5;setRows(0,rowsEl)
+$('#allN0').value=20;setAll(0);let last=document.querySelectorAll('#rowsN0 input')[4];last.value=10;last.oninput()
+check($('#total').textContent==='5 baris · 90 polybag · 180 tanaman'&&!$('#app .map').hidden,'pratinjau gh '+$('#total').textContent)
+saveGh()
+check(configs.length===2&&gh===1&&page===0&&document.querySelectorAll('.cards section').length===2&&geo().plants.length===180&&geo().rows.length===5&&geo().rows[4].n===10,'tambah gh')
+check(read('test-petakGH',[]).length===2&&read('test-'+configs[1].store,[]).length===1&&JSON.stringify(db[0])===sim,'gh tersimpan terpisah')
+pick(1,1);widthOK();check($('.ghpick select').value==='1'&&!Object.keys(current().obs).length,'scouting gh baru')
+save([geo().plants[0]],{s:2,d:[order()[0]],note:''});check(JSON.stringify(db[0])===sim&&current().obs[geo().plants[0].id].s===2,'isolasi gh')
+go(2);widthOK();check($('#rmap')&&rCats(current(),geo()).reduce((a,c)=>a+c.n,0)===180,'laporan gh baru')
+pick(0,1);check(current().obs[geo().plants[0].id]?.s!==2||sim.includes(geo().plants[0].id),'pindah gh')
+editGh(1);check($('#app .warn')&&!document.querySelector('#editor input:disabled'),'gh dengan catatan tetap bisa diubah')
+let keepObs=JSON.stringify(db[1].at(-1).obs);stepRows(0,1);check(form0.blocks[0].rows.length===6&&form0.blocks[0].rows[5]===10,'tambah baris')
+$('#ghName').value='GH Uji 2';$('#ghName').oninput();saveGh()
+check(configs[1].name==='GH Uji 2'&&maps[1].plants.length===200&&maps[1].rows.length===6&&JSON.stringify(db[1].at(-1).obs)===keepObs&&db[1].at(-1).targets.length===200,'tambah baris gh dengan catatan')
+pick(1,1);save([maps[1].rows[5].items[0]],{s:2,d:[order()[0]],note:''});editGh(1);stepRows(0,-1);check($('#total').className==='err'&&$('#total').textContent.includes('B6'),'baris bercatatan tidak bisa dikurangi')
+stepRows(0,1);let b1=document.querySelector('#rowsN0 input');b1.value=5;b1.oninput();check($('#total').className!=='err','kurangi polybag tanpa catatan')
+saveGh();check(maps[1].rows[0].n===5&&maps[1].plants.length===170&&db[1].at(-1).targets.length===170&&current().obs[maps[1].plants[0].id],'kurangi polybag')
+let store=configs[1].store;editGh(1);removeGh();check(configs.length===2,'hapus menunggu');$('dialog [name=yes]').click()
+check(configs.length===1&&db.length===1&&gh===0&&localStorage.getItem('test-'+store)===null&&read('test-petakGH',[]).length===1,'hapus gh')
+editGh(0);check(!document.querySelector('#app button.danger')&&$('#app .warn')&&$('#app').textContent.includes('GH terakhir tidak bisa dihapus'),'gh terakhir');editing=null;tab=0
+// Blok dan pintu
+{
+ let simObs=JSON.stringify(db[0].at(-1).obs),simN=maps[0].plants.length
+ editGh(-1);$('#ghName').value='GH Blok';$('#ghName').oninput();addBlock()
+ check(form0.blocks.length===2&&form0.blocks[0].name==='A'&&form0.blocks[1].name==='B'&&form0.blocks[1].key==='K2'&&document.querySelectorAll('details.blk').length===2,'tambah blok')
+ check($('#total').textContent==='2 blok · 12 baris · 960 polybag · 1.920 tanaman','ringkasan blok '+$('#total').textContent);widthOK()
+ let bn=document.querySelectorAll('details.blk input[maxlength="20"]')[1];bn.value='a';bn.oninput();check($('#total').className==='err','nama blok ganda');bn.value='B';bn.oninput()
+ let sd=$('#doorSide');sd.value='none';sd.onchange();check($('#doorAt').disabled&&!$('#app .map').hidden,'tanpa pintu')
+ sd.value='bottom';sd.onchange();let cv=$('#app canvas'),r=cv.getBoundingClientRect()
+ cv.onpointerdown({pointerId:1,clientX:r.left+mapBox.x0-2,clientY:r.top+(mapBox.y0+mapBox.y1)/2});cv.onpointerup({})
+ check(form0.door.side==='left'&&Math.abs(form0.door.at-.5)<.06&&$('#doorSide').value==='left','seret pintu '+JSON.stringify(form0.door))
+ saveGh();let k=configs.length-1,g2=maps[k]
+ check(g2.blocks.length===2&&g2.plants.length===1920&&new Set(g2.plants.map(p=>p.id)).size===1920&&g2.plants.some(p=>p.row==='K2-R01')&&place(g2.plants.find(p=>p.row==='K2-R03'))==='Blok B · B3'&&configs[k].door.side==='left','gh blok tersimpan')
+ pick(k,1);widthOK();save([g2.plants.find(p=>p.row==='K2-R02')],{s:2,d:[order()[0]],note:''})
+ let fo=CanvasRenderingContext2D.prototype.fillText,seen=[],out=[]
+ CanvasRenderingContext2D.prototype.fillText=function(t,x,y){if(this.canvas.id==='rmap'&&!this.getTransform().b){seen.push(String(t));let w=this.measureText(t).width,a=this.textAlign,l=a==='right'?x-w:a==='center'?x-w/2:x;if(l<-.5||l+w>parseFloat(this.canvas.style.width)+.5)out.push(t)}return fo.apply(this,arguments)}
+ go(2);CanvasRenderingContext2D.prototype.fillText=fo
+ check(seen.includes('BLOK A')&&seen.includes('BLOK B')&&!out.length&&[...document.querySelectorAll('table')].at(-1).textContent.includes('Blok B · B2'),'laporan blok '+[seen.includes('BLOK A'),seen.includes('BLOK B'),out.join('|')])
+ editGh(k);check(form0.blocks.length===2&&form0.door.side==='left','baca blok');removeBlock(1);check($('#total').className==='err'&&$('#total').textContent.includes('Blok B'),'blok bercatatan tidak bisa dihapus')
+ editGh(k);removeGh();$('dialog [name=yes]').click();check(configs.length===1,'hapus gh blok')
+ // GH bertumpuk atas–bawah tanpa nama blok dan tanpa pintu, dengan judul peta (seperti GH 35B)
+ editGh(-1);$('#ghName').value='GH 35B (3)';$('#ghName').oninput();$('#ghTitle').value='Pemetaan penyakit pada tanaman tomat beef';$('#ghTitle').oninput()
+ let rc0=$('#rowCount0');rc0.value=5;setRows(0,rc0);$('#allN0').value=100;setAll(0);addBlock();$('#allN1').value=40;setAll(1)
+ document.querySelectorAll('details.blk select').forEach(s=>{s.value=1;s.onchange()})
+ let st=$('#stack');st.value=1;st.onchange();let sn=$('#showNames');sn.checked=false;sn.onchange();let ds=$('#doorSide');ds.value='none';ds.onchange()
+ check($('#total').textContent==='2 blok · 5 baris · 700 polybag · 1.400 tanaman'&&!$('#app .map').hidden,'gh bertumpuk '+$('#total').textContent)
+ saveGh();let k3=configs.length-1,g3=maps[k3],a1=g3.plants.find(p=>p.row==='R01'&&p.j===1),b1=g3.plants.find(p=>p.row==='K2-R01'&&p.j===1)
+ check(g3.stack&&!g3.show&&Math.min(...g3.rows.filter(r=>!r.block).map(r=>r.x))>Math.max(...g3.rows.filter(r=>r.block).map(r=>r.x))&&a1.y===b1.y&&configs[k3].door.side==='none'&&configs[k3].title,'tata letak bertumpuk')
+ pick(k3,1);widthOK()
+ let fo3=CanvasRenderingContext2D.prototype.fillText,seen3=[],out3=[]
+ CanvasRenderingContext2D.prototype.fillText=function(t,x,y){if(this.canvas.id==='rmap'&&!this.getTransform().b){seen3.push(String(t));let w=this.measureText(t).width,a=this.textAlign,l=a==='right'?x-w:a==='center'?x-w/2:x;if(l<-.5||l+w>parseFloat(this.canvas.style.width)+.5)out3.push(t)}return fo3.apply(this,arguments)}
+ go(2);CanvasRenderingContext2D.prototype.fillText=fo3
+ check(seen3.includes('PEMETAAN PENYAKIT PADA TANAMAN TOMAT BEEF')&&!seen3.includes('BLOK A')&&!seen3.includes('PINTU')&&seen3.filter(t=>t==='B5 -').length===2&&!out3.length,'laporan bertumpuk '+out3.join('|'))
+ editGh(k3);check(form0.stack&&!form0.showNames&&form0.title&&$('#stack').value==='1','baca bertumpuk');removeGh();$('dialog [name=yes]').click()
+ // Tambah blok ke GH lama yang sudah punya catatan: catatan lama tetap
+ editGh(0);addBlock();saveGh()
+ check(maps[0].blocks.length===2&&maps[0].plants.length>simN&&JSON.stringify(db[0].at(-1).obs)===simObs&&place(maps[0].plants[0])==='Blok A · B1','tambah blok ke gh lama')
+ editGh(0);removeBlock(1);let n0=document.querySelector('details.blk input[maxlength="20"]');n0.value='';n0.oninput();saveGh()
+ check(maps[0].blocks.length===1&&maps[0].plants.length===simN&&place(maps[0].plants[0])==='B1'&&JSON.stringify(db[0].at(-1).obs)===simObs,'kembali satu blok')
+ editing=null;tab=0
+}
+go(1);setFull(true)
+let box=app.getBoundingClientRect(),area=$('.map').getBoundingClientRect()
+check(box.width===innerWidth&&box.height===innerHeight&&area.width===innerWidth&&area.height>innerHeight-170,'layar penuh');widthOK()
+panel(k);check(dlg.open,'form layar penuh');dlg.close()
+go(0);check(!full&&!app.className&&!document.documentElement.className,'keluar layar penuh')
+// Sesi baru lalu hapus semua data
+go(1);menu();check($('dialog').textContent.includes('Hapus semua data'),'menu');newSession();$('dialog input').value='2026-12-21';$('dialog form').requestSubmit()
+check(db[0].length===3&&current().date==='2026-12-21','sesi baru')
+// Semua hasil sesi lalu terbawa; yang diubah tercatat sebagai diperbarui
+{
+ let last=db[0][1],ids=Object.keys(last.obs),sick=ids.find(k=>last.obs[k].s===2&&!last.obs[k].carried),well=ids.find(k=>last.obs[k].s===1),gone=ids.find(k=>last.obs[k].s===3)
+ let o=current().obs,t=stats(current(),last,geo().plants)
+ check(o[sick]?.s===2&&o[sick].d.join()===last.obs[sick].d.join()&&o[sick].kept===(last.obs[sick].kept||last.id),'hasil terbawa: bergejala '+JSON.stringify([sick,o[sick],last.id]))
+ check(o[well]?.s===1&&o[well].kept,'hasil terbawa: sehat')
+ check(o[gone]?.carried&&!current().targets.includes(gone)&&current().targets.includes(sick),'hasil terbawa: eradikasi')
+ check(t.touched===0&&t.cases===stats(last,null,geo().plants).cases&&t.fresh===0&&t.gone===0&&$('#progress').textContent.includes('0 tanaman diubah'),'belum ada perubahan')
+ let k2=geo().plants.findIndex(p=>p.id===sick);panel(k2);check($('dialog .kept-note')?.textContent.includes('Terbawa dari P'+(last.obs[sick].kept||last.id)),'catatan terbawa')
+ $('dialog form').elements.clear?.click()
+ panel(k2);document.querySelectorAll('dialog input[type=checkbox]').forEach(e=>e.checked=false);form().onchange();form().requestSubmit();t=stats(current(),last,geo().plants)
+ check(!current().obs[sick]&&t.touched===1&&t.gone===1&&JSON.stringify(db[0][1].obs[sick])===JSON.stringify(last.obs[sick])&&$('#progress').textContent.includes('1 tanaman diubah'),'ubah di sesi baru, sesi lalu terkunci')
+ check(csv().split('\n').some(l=>l.startsWith('P3,')&&l.includes(',ya,')),'csv terbawa')
+}
+resetData();check(db[0].length===3,'hapus menunggu');$('dialog [name=yes]').click()
+check(db[0].length===1&&!Object.keys(current().obs).length&&current().date===today()&&read('test-petak0',[]).length===1,'hapus semua data')
+go(1)
+$('output').hidden=true
+document.title='PASS '+innerWidth
+parent.postMessage(document.title,'*')
+</script>
