@@ -7,15 +7,61 @@ function toast(msg,undo){
  if(!undo)return
  let b=document.createElement('button');b.textContent='Urungkan';b.onclick=()=>{el.hidden=true;undo()};el.append(b)
 }
+// Pengamatan (daftar sesi) disimpan terkompresi per sesi dengan lz-string: ±20x lebih kecil, agar muat di batas ±5 MB
+// localStorage. Hanya sesi yang berubah yang dikompres ulang (packMemo: JSON sesi → hasil kompres). Format cloud tetap.
+const lzTag='lz1\u0001',lzSep='\u0001',packMemo={}
+const isSessions=v=>Array.isArray(v)&&v.length>0&&v.every(s=>s&&typeof s==='object'&&'obs' in s)
+function encode(k,v){
+ if(!window.LZString||!isSessions(v))return JSON.stringify(v)
+ let old=packMemo[k]||new Map(),next=new Map()
+ let parts=v.map(s=>{let j=JSON.stringify(s),c=old.get(j)??LZString.compressToUTF16(j);next.set(j,c);return c})
+ packMemo[k]=next
+ return lzTag+parts.join(lzSep)
+}
+function decode(k,raw){
+ if(raw==null||!raw.startsWith(lzTag))return JSON.parse(raw)
+ let memo=new Map(),v=raw.slice(lzTag.length).split(lzSep).map(c=>{let j=LZString.decompressFromUTF16(c);memo.set(j,c);return JSON.parse(j)})
+ packMemo[k]=memo;return v
+}
+// Sekali per HP: pengamatan lama yang masih JSON biasa dipadatkan satu sesi per jeda agar layar tidak macet
+function compactLater(){
+ let jobs=configs.map((c,i)=>i).filter(i=>{try{let raw=localStorage.getItem(configs[i].store);return raw&&!raw.startsWith(lzTag)}catch{return false}})
+ const step=()=>{
+  let i=jobs[0];if(i==null||!window.LZString)return
+  let k=configs[i]?.store,list=db[i]||[],memo=packMemo[k]??=new Map()
+  let s=list.find(s=>!memo.has(JSON.stringify(s)))
+  if(s){let j=JSON.stringify(s);memo.set(j,LZString.compressToUTF16(j))}
+  else{jobs.shift();try{let raw=localStorage.getItem(k);if(raw&&!raw.startsWith(lzTag)&&!(k in unsaved))localStorage.setItem(k,encode(k,list))}catch{}}
+  setTimeout(step,30)
+ }
+ setTimeout(step,1500)
+}
+// Pengamatan disimpan ke localStorage tertunda (0,7 detik setelah perubahan terakhir, atau saat halaman disembunyikan)
+// agar kompresi tidak memperlambat setiap ketukan; cloud tetap dikirim langsung. read() mendahulukan yang belum tersimpan.
+const unsaved={},saveTimer={}
+function flush(k){
+ clearTimeout(saveTimer[k]);if(!(k in unsaved))return true
+ let v=unsaved[k];delete unsaved[k]
+ try{localStorage.setItem(k,encode(k,v));$('#local').textContent='● Tersimpan lokal';return true}
+ catch{$('#local').textContent='⚠ Gagal menyimpan';toast('Gagal menyimpan. Periksa ruang dan izin browser.');return false}
+}
+const flushAll=()=>Object.keys(unsaved).forEach(flush)
+addEventListener('pagehide',flushAll)
+document.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden')flushAll()})
 function read(k,fallback){
- try{return JSON.parse(localStorage.getItem(k))??fallback}
+ if(k in unsaved)return unsaved[k]
+ try{return decode(k,localStorage.getItem(k))??fallback}
  catch{$('#local').textContent='⚠ Gagal membaca';return fallback}
 }
 function write(k,v){
- try{localStorage.setItem(k,JSON.stringify(v));$('#local').textContent='● Tersimpan lokal';window.cloudWrite?.(k,v);return true}
+ if(window.LZString&&isSessions(v)){
+  unsaved[k]=v;clearTimeout(saveTimer[k]);saveTimer[k]=setTimeout(()=>flush(k),700)
+  window.cloudWrite?.(k,v);return true
+ }
+ try{localStorage.setItem(k,encode(k,v));$('#local').textContent='● Tersimpan lokal';window.cloudWrite?.(k,v);return true}
  catch{$('#local').textContent='⚠ Gagal menyimpan';toast('Gagal menyimpan. Periksa ruang dan izin browser.');return false}
 }
-function drop(k){try{localStorage.removeItem(k)}catch{}}
+function drop(k){clearTimeout(saveTimer[k]);delete unsaved[k];try{localStorage.removeItem(k)}catch{}}
 // Mulai bersih: data lama (demo SIM-01/SIM-02, sesi, log, draf, daftar penyakit) dihapus sekali di tiap HP
 const dataVersion=3
 if(read('petakVersion',0)<dataVersion){
@@ -32,6 +78,7 @@ const order=()=>diseases.map((d,i)=>i).filter(i=>diseases[i].active).sort((a,b)=
 const short=n=>n.replace(/\s*\(.*\)\s*$/,'')||n,longName=n=>(n.match(/\((.*)\)\s*$/)||[])[1]
 // Semua GH memakai Manual Zoom Mapping; tiap GH punya kunci penyimpanan sendiri, sesi pertama kosong bertanggal hari dibuat
 let configs=read('petakGH',[master()]),maps=configs.map(geometry),db=configs.map((c,i)=>read(c.store,[session(maps[i],today())]))
+compactLater()
 let gh=Math.min(configs.length-1,Math.max(0,+read('petakNow',0)||0)),page=0,week=0,filter=-1,selected=null
 const current=()=>db[gh].at(-1),geo=()=>maps[gh]
 const used=i=>db.some(list=>list.some(s=>Object.values(s.obs).some(o=>o.d.includes(i))))
